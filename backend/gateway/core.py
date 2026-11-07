@@ -98,6 +98,7 @@ class ToolGateway:
         mode: Mode,
         search: SearchProvider | None = None,
         fallback_search: SearchProvider | None = None,
+        extra_search: list[SearchProvider] | None = None,
         fetcher: Fetcher | None = None,
         llm: Any = None,
         recorder: RecordReplay | None = None,
@@ -116,6 +117,9 @@ class ToolGateway:
         self.mode = mode
         self._search = search
         self._fallback = fallback_search
+        self._extra = list(extra_search or [])
+        # (provider, failure) for extra providers that failed; never hidden, never fatal
+        self.supplement_failures: list[tuple[str, FailureType]] = []
         self._fetcher = fetcher
         self._llm = llm
         self._recorder = recorder
@@ -244,10 +248,28 @@ class ToolGateway:
         assert last is not None
         raise last
 
+    def _extra_targets(self) -> list[tuple[str, SearchProvider | None]]:
+        """Extra providers (for example a scholarly index) queried in addition to the primary.
+
+        In REPLAY no provider objects exist, so the names come from settings and the recorder
+        serves the answers.
+        """
+        if self._extra:
+            return [(getattr(p, "name", type(p).__name__), p) for p in self._extra]
+        return [(n, None) for n in self.settings.search_extra_providers]
+
     async def search(self, query: str, *, max_results: int = 8) -> GatewayResult[list[SearchHit]]:
+        """One logical search: the primary (with backoff and fallback), then every extra provider.
+
+        Hits are merged with the primary first and de-duplicated by URL. An extra provider that
+        fails is recorded in `supplement_failures` and skipped; if the primary chain failed and no
+        extra returned hits, the search is BLOCKED as before. Counts as one search in the budget.
+        """
         self._before("max_searches", self._searches, self.budget.max_searches)
         self._searches += 1
         last: GatewayError | None = None
+        hits: list[SearchHit] = []
+        metrics: CallMetrics | None = None
         for name, provider in self._search_targets():
             try:
                 raw = await self._search_with_backoff(name, provider, query, max_results)
@@ -255,9 +277,25 @@ class ToolGateway:
                 last = exc
                 continue
             hits = [SearchHit(**h) for h in raw["hits"]]
-            return GatewayResult(hits, CallMetrics("search", name, None, raw["latency_ms"]))
-        detail = last.message or last.failure.value if last else "no provider"
-        raise GatewayError(FailureType.BLOCKED, f"search unavailable: {detail}")
+            metrics = CallMetrics("search", name, None, raw["latency_ms"])
+            break
+        seen = {h.url for h in hits}
+        for name, provider in self._extra_targets():
+            try:
+                raw = await self._search_with_backoff(name, provider, query, max_results)
+            except GatewayError as exc:
+                self.supplement_failures.append((name, exc.failure))
+                continue
+            for h in (SearchHit(**x) for x in raw["hits"]):
+                if h.url not in seen:
+                    seen.add(h.url)
+                    hits.append(h)
+            if metrics is None:
+                metrics = CallMetrics("search", name, None, raw["latency_ms"])
+        if metrics is None:
+            detail = last.message or last.failure.value if last else "no provider"
+            raise GatewayError(FailureType.BLOCKED, f"search unavailable: {detail}")
+        return GatewayResult(hits, metrics)
 
     # ------------------------------------------------------------ fetch
 

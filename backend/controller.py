@@ -22,6 +22,7 @@ from backend.gateway.llm import llm_from_settings
 from backend.gateway.record_replay import RecordMode, RecordReplay
 from backend.gateway.search import (
     SearchProvider,
+    search_extras_from_settings,
     search_fallback_from_settings,
     search_from_settings,
 )
@@ -159,6 +160,7 @@ def build_gateway(settings: Settings, run: Run, deps: RunnerDeps | None, on_warn
         mode=Mode.LIVE,
         search=search,
         fallback_search=fallback,
+        extra_search=search_extras_from_settings(settings),
         fetcher=fetcher,
         llm=llm,
         recorder=(

@@ -8,6 +8,7 @@ from backend.gateway import CallMetrics, GatewayError
 from backend.gateway.llm import OpenAICompatLLM, llm_from_settings
 from backend.gateway.search import (
     ExaSearch,
+    OpenAlexSearch,
     TavilySearch,
     search_fallback_from_settings,
     search_from_settings,
@@ -224,3 +225,74 @@ def test_an_untrusted_tls_certificate_is_named_and_not_retried():
     assert "certificate" in err.message and "tavily" in err.message
     plain = http_failure("tavily", httpx.ConnectError("refused"))
     assert plain.failure is FailureType.STEP_FAILED and "ConnectError" in plain.message
+
+
+def test_openalex_parses_hits_prefers_oa_pdf_and_rebuilds_abstract():
+    seen: list[CallMetrics] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert req.url.params["search"] == "sleep and memory"
+        assert req.url.params["per-page"] == "8"
+        assert "api_key" not in req.url.params
+        results = [
+            {
+                "display_name": "Sleep aids memory",
+                "doi": "https://doi.org/10.1/x",
+                "abstract_inverted_index": {"Sleep": [0], "helps": [1], "memory": [2]},
+                "best_oa_location": {"pdf_url": "https://oa.example/x.pdf"},
+                "primary_location": {"landing_page_url": "https://pub.example/x"},
+            },
+            {
+                "display_name": "Paywalled",
+                "doi": "https://doi.org/10.1/y",
+                "abstract_inverted_index": None,
+                "best_oa_location": None,
+                "primary_location": {"landing_page_url": "https://pub.example/y"},
+            },
+            {"display_name": "No link at all"},
+        ]
+        return httpx.Response(200, json={"results": results})
+
+    hits = asyncio.run(
+        OpenAlexSearch(client=_client(handler), on_call=seen.append).search("sleep and memory")
+    )
+    assert [h.url for h in hits] == ["https://oa.example/x.pdf", "https://pub.example/y"]
+    assert hits[0].cleaned_text == "Sleep helps memory" and hits[1].cleaned_text is None
+    assert len(seen) == 1 and seen[0].kind == "search"
+
+
+def test_openalex_key_is_optional_and_errors_are_typed():
+    keyed = OpenAlexSearch(
+        "k",
+        client=_client(
+            lambda r: (
+                httpx.Response(200, json={"results": []})
+                if r.url.params["api_key"] == "k"
+                else httpx.Response(400)
+            )
+        ),
+    )
+    assert asyncio.run(keyed.search("q")) == []
+    with pytest.raises(GatewayError) as ei:
+        asyncio.run(OpenAlexSearch(client=_client(lambda r: httpx.Response(429))).search("q"))
+    assert ei.value.failure is FailureType.RATE_LIMITED
+    with pytest.raises(GatewayError) as ei:
+        asyncio.run(
+            OpenAlexSearch(client=_client(lambda r: httpx.Response(200, json={}))).search("q")
+        )
+    assert ei.value.failure is FailureType.STEP_FAILED
+    keyless = Settings.from_env({"SARVAM_SEARCH_PROVIDER": "openalex"})
+    assert isinstance(search_from_settings(keyless), OpenAlexSearch)
+
+
+def test_extra_search_providers_from_settings():
+    from backend.gateway.search import search_extras_from_settings
+
+    assert search_extras_from_settings(Settings.from_env({})) == []
+    got = search_extras_from_settings(
+        Settings.from_env({"SARVAM_SEARCH_EXTRA_PROVIDERS": "OpenAlex"})
+    )
+    assert [type(p) for p in got] == [OpenAlexSearch]
+    with pytest.raises(GatewayError) as ei:
+        search_extras_from_settings(Settings.from_env({"SARVAM_SEARCH_EXTRA_PROVIDERS": "tavily"}))
+    assert ei.value.failure is FailureType.BLOCKED

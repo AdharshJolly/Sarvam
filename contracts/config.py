@@ -109,6 +109,8 @@ class Settings(BaseModel):
     search_api_key: SecretStr = SecretStr("")
     search_fallback_provider: str = ""
     search_fallback_api_key: SecretStr = SecretStr("")
+    # Extra providers queried alongside the primary, for example "openalex" for scholarly results.
+    search_extra_providers: tuple[str, ...] = ()
 
     llm_provider: str = ""
     llm_api_key: SecretStr = SecretStr("")
@@ -175,6 +177,9 @@ class Settings(BaseModel):
             search_api_key=SecretStr(get("SEARCH_API_KEY", "")),
             search_fallback_provider=get("SEARCH_FALLBACK_PROVIDER", ""),
             search_fallback_api_key=SecretStr(get("SEARCH_FALLBACK_API_KEY", "")),
+            search_extra_providers=tuple(
+                a.strip().lower() for a in get("SEARCH_EXTRA_PROVIDERS", "").split(",") if a.strip()
+            ),
             llm_provider=get("LLM_PROVIDER", ""),
             llm_api_key=SecretStr(get("LLM_API_KEY", "")),
             llm_model_fast=get("LLM_MODEL_FAST", ""),

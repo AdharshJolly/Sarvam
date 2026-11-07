@@ -28,7 +28,15 @@ class Clock:
 
 
 def make(
-    budget=None, *, search=None, fallback=None, llm=None, fetcher=None, clock=None, sleeps=None
+    budget=None,
+    *,
+    search=None,
+    fallback=None,
+    extra=None,
+    llm=None,
+    fetcher=None,
+    clock=None,
+    sleeps=None,
 ):
     async def sleep(seconds):
         if sleeps is not None:
@@ -41,6 +49,7 @@ def make(
         mode=Mode.LIVE,
         search=search or FakeSearch(default=[HIT]),
         fallback_search=fallback,
+        extra_search=extra,
         fetcher=fetcher
         or FakeFetcher({"https://a.example": html_result("https://a.example", "<p>x</p>")}),
         llm=llm or FakeLLM({"planner.v1": {"ok": True}}, cost_usd=None),
@@ -182,3 +191,31 @@ def test_replay_mode_requires_a_replay_recorder():
     with pytest.raises(GatewayError) as ei:
         ToolGateway(settings=Settings(env="test"), budget=Budget(), mode=Mode.REPLAY)
     assert ei.value.failure is FailureType.BLOCKED
+
+
+def test_extra_search_merges_hits_dedupes_by_url_and_counts_one_search():
+    scholar = SearchHit(url="https://paper.example/x.pdf", title="P", snippet="s")
+    dup = SearchHit(url="https://a.example", title="dup", snippet="s")
+    extra = FakeSearch(default=[dup, scholar], name="openalex")
+    gw, _ = make(extra=[extra])
+    res = run(gw.search("q"))
+    assert [h.url for h in res.value] == ["https://a.example", "https://paper.example/x.pdf"]
+    assert res.value[0].title == "A"  # the primary hit wins a duplicate
+    assert gw.usage().searches == 1 and extra.calls == ["q"]
+
+
+def test_extra_search_failure_is_recorded_not_hidden_and_does_not_fail_the_search():
+    extra = FakeSearch(
+        script={"q": GatewayError(FailureType.RATE_LIMITED, "slow")}, name="openalex"
+    )
+    gw, _ = make(extra=[extra], sleeps=[])
+    res = run(gw.search("q"))
+    assert res.value == [HIT]
+    assert gw.supplement_failures == [("openalex", FailureType.RATE_LIMITED)]
+
+
+def test_extra_search_still_serves_when_the_primary_is_down():
+    primary = FakeSearch(script={"q": GatewayError(FailureType.BLOCKED, "no key")})
+    scholar = SearchHit(url="https://paper.example/x.pdf", title="P")
+    gw, _ = make(search=primary, extra=[FakeSearch(default=[scholar], name="openalex")])
+    assert run(gw.search("q")).value == [scholar]
