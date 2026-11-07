@@ -58,6 +58,7 @@ class SourceStatus(StrEnum):
 
 class SourceType(StrEnum):
     REGULATOR = "regulator"
+    SCHOLARLY = "scholarly"
     COMPANY_PRIMARY = "company_primary"
     NEWS = "news"
     BLOG = "blog"

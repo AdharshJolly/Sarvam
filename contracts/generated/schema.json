@@ -3197,6 +3197,7 @@
     "SourceType": {
       "enum": [
         "regulator",
+        "scholarly",
         "company_primary",
         "news",
         "blog",

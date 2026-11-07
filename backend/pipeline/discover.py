@@ -36,6 +36,16 @@ STOP_WORDS = {
 
 REGULATOR_HOSTS = {"rbi.org.in"}
 REGULATOR_SUFFIXES = (".gov.in", ".nic.in", ".gov")
+# Peer-reviewed and preprint hosts. Checked before the regulator rule because PubMed and PMC live
+# under nih.gov, which is a government host but a scholarly source for our purposes.
+SCHOLARLY_DOMAINS = (
+    "arxiv.org", "biorxiv.org", "medrxiv.org", "ssrn.com", "doi.org", "pubmed.ncbi.nlm.nih.gov",
+    "pmc.ncbi.nlm.nih.gov", "europepmc.org", "nature.com", "sciencedirect.com", "springer.com",
+    "springeropen.com", "wiley.com", "tandfonline.com", "sagepub.com", "jstor.org", "ieee.org",
+    "acm.org", "plos.org", "frontiersin.org", "mdpi.com", "cell.com", "science.org", "pnas.org",
+    "bmj.com", "thelancet.com", "nejm.org", "openalex.org", "semanticscholar.org",
+    "aclanthology.org", "openreview.net", "neurips.cc", "mlr.press",
+)  # fmt: skip
 COMPANY_PATH_WORDS = ("pricing", "plans", "about", "press", "newsroom", "investor")
 NEWS_DOMAINS = (
     "economictimes.indiatimes.com", "livemint.com", "business-standard.com", "thehindu.com",
@@ -89,6 +99,8 @@ def classify(url: str) -> tuple[SourceType, int, str]:
     parts = urlsplit(url)
     host = (parts.hostname or "").lower().removeprefix("www.")
     path = parts.path.lower()
+    if _host_in(host, SCHOLARLY_DOMAINS):
+        return SourceType.SCHOLARLY, 1, host
     is_gov = "gov" in host.split(".")  # ftc.gov, gov.uk, sebi.gov.in, x.gov.au
     if _host_in(host, REGULATOR_HOSTS) or host.endswith(REGULATOR_SUFFIXES) or is_gov:
         return SourceType.REGULATOR, 1, host

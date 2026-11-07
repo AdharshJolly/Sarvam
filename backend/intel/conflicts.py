@@ -24,7 +24,9 @@ from backend.intel.keys import entities_match, id_number, norm_attribute
 from backend.intel.numeric import NormalizedValue, normalize_value, relative_difference
 from contracts.models import ConflictKind, ConflictStatus
 
-_TYPE_RANK = {"regulator": 0, "company_primary": 1, "news": 2, "blog": 3, "unknown": 4}
+_TYPE_RANK = {
+    "regulator": 0, "scholarly": 1, "company_primary": 2, "news": 3, "blog": 4, "unknown": 5,
+}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -72,7 +74,7 @@ class _Normalised:
 
 def _primary_key(item: _Normalised) -> tuple[int, int, int]:
     c = item.claim
-    return (c.authority_tier, _TYPE_RANK.get(c.source_type, 4), id_number(c.id))
+    return (c.authority_tier, _TYPE_RANK.get(c.source_type, 5), id_number(c.id))
 
 
 def _positions(items: list[_Normalised], tolerance: float, value) -> list[list[_Normalised]]:

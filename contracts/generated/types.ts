@@ -165,7 +165,7 @@ export type Url1 = string
 export type CanonicalUrl = string
 export type Domain = string
 export type Publisher = (string | null)
-export type SourceType = ("regulator" | "company_primary" | "news" | "blog" | "unknown")
+export type SourceType = ("regulator" | "scholarly" | "company_primary" | "news" | "blog" | "unknown")
 export type AuthorityTier = number
 export type PublishedAt = (string | null)
 export type RetrievedAt = (string | null)
@@ -380,7 +380,7 @@ export type SourceStatus1 = ("found" | "fetched" | "SOURCE_UNAVAILABLE" | "SOURC
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "SourceType".
  */
-export type SourceType1 = ("regulator" | "company_primary" | "news" | "blog" | "unknown")
+export type SourceType1 = ("regulator" | "scholarly" | "company_primary" | "news" | "blog" | "unknown")
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "TaskKind".

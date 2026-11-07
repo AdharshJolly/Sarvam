@@ -54,7 +54,9 @@ METHOD_PRIORITY = (
     OriginMethod.SHARED_NUMBER,
     OriginMethod.ATTRIBUTION,
 )
-_TYPE_RANK = {"regulator": 0, "company_primary": 1, "news": 2, "blog": 3, "unknown": 4}
+_TYPE_RANK = {
+    "regulator": 0, "scholarly": 1, "company_primary": 2, "news": 3, "blog": 4, "unknown": 5,
+}  # fmt: skip
 _STOP = {
     "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have", "in", "is", "it",
     "its", "of", "on", "or", "that", "the", "to", "was", "were", "will", "with",
@@ -323,7 +325,7 @@ def cluster_origins(inputs: list[OriginInput], thresholds: Thresholds | None = N
                 (by_id[s] for s in sources),
                 key=lambda i: (
                     i.authority_tier,
-                    _TYPE_RANK.get(i.source_type, 4),
+                    _TYPE_RANK.get(i.source_type, 5),
                     id_number(i.source_id),
                 ),
             )
