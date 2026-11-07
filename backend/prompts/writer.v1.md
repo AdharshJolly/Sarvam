@@ -9,7 +9,7 @@ The user message is a JSON object with:
 - `question` and `scope`: what the reader wants to decide.
 - `dimensions`: the decision dimensions (`id`, `name`).
 - `claims`: the only facts you may use. Each has `id` (for example C41), `dimension_id`, `slot_id`,
-  `text` and `source_tier` (1 = regulator or company primary source, 2 = news or industry report,
+  `text` and `source_tier` (1 = regulator, company primary source or peer-reviewed paper, 2 = news, industry report or preprint,
   3 = blog, forum or unknown).
 
 Rules (code checks them; a finding that breaks a rule is removed from the report):

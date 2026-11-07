@@ -73,12 +73,12 @@ def test_canonicalize_url(raw, expected):
         ("https://www.quora.com/How-much", "blog", 3),
         ("https://example.org/forum/thread-9", "blog", 3),
         ("https://random-site.example/article", "unknown", 3),
-        ("https://arxiv.org/pdf/2401.01234", "scholarly", 1),
+        ("https://arxiv.org/pdf/2401.01234", "scholarly", 2),
         ("https://www.nature.com/articles/s41586-020-2649-2", "scholarly", 1),
         ("https://pmc.ncbi.nlm.nih.gov/articles/PMC123/", "scholarly", 1),
         ("https://pubmed.ncbi.nlm.nih.gov/12345/", "scholarly", 1),
-        ("https://doi.org/10.1000/xyz", "scholarly", 1),
-        ("https://www.medrxiv.org/content/10.1101/x.full.pdf", "scholarly", 1),
+        ("https://doi.org/10.1000/xyz", "unknown", 3),
+        ("https://www.medrxiv.org/content/10.1101/x.full.pdf", "scholarly", 2),
     ],
 )
 def test_classify_type_and_tier(url, stype, tier):
