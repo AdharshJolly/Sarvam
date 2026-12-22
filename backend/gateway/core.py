@@ -127,6 +127,7 @@ class ToolGateway:
         self._clock = clock
         self._sleep = sleep
         self._started = clock()
+        self._finished: float | None = None
         self._searches = 0
         self._fetches = 0
         self._llm_calls = 0
@@ -141,7 +142,11 @@ class ToolGateway:
     # ------------------------------------------------------------ budgets
 
     def elapsed(self) -> float:
-        return self._clock() - self._started
+        return (self._finished or self._clock()) - self._started
+
+    def finish(self) -> None:
+        """The run is over: its duration stops here, however long the handle is kept."""
+        self._finished = self._finished or self._clock()
 
     def soft_time_exceeded(self) -> bool:
         return self.elapsed() >= self.budget.max_wall_seconds_soft

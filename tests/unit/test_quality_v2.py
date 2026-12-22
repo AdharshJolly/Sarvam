@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from backend.gateway.core import ToolGateway
 from backend.gateway.search import SearchHit
 from backend.intel.stop import StopCell, final_decision
 from backend.intel.verify import apply_relevance
@@ -9,12 +10,13 @@ from backend.pipeline.discover import classify, queries_for, relevance
 from backend.pipeline.plan import find_violations, from_v2, normalise, promote_critical
 from backend.synth.report_verify import VerifiedFinding, merge_findings
 from backend.synth.writer import merge_duplicates
-from contracts.config import Thresholds
+from contracts.config import Settings, Thresholds
 from contracts.llm import PlanV2, VerdictOutV2
 from contracts.models import (
     Budget,
     CertaintyLabel,
     CoverageState,
+    Mode,
     Scope,
     SourceType,
     Task,
@@ -156,3 +158,14 @@ def test_too_few_critical_slots_are_promoted_not_fatal():
     assert find_violations(plan, Thresholds())
     assert promote_critical(plan) == ["slot 31", "slot 32", "slot 11"]
     assert find_violations(plan, Thresholds()) == []
+
+
+def test_a_finished_run_stops_counting_time():
+    now = [100.0]
+    gateway = ToolGateway(
+        settings=Settings(), budget=Budget(), mode=Mode.LIVE, clock=lambda: now[0]
+    )
+    now[0] = 112.0
+    gateway.finish()
+    now[0] = 500.0
+    assert gateway.elapsed() == 12.0

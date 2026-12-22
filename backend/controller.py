@@ -459,4 +459,6 @@ async def run_research(
         log.exception("run %s crashed", run_id)
         _fail(conn, em, run_id, FailureType.STEP_FAILED, f"unexpected {type(exc).__name__}")
     finally:
+        if handle is not None and handle.gateway is not None:
+            handle.gateway.finish()
         conn.close()
