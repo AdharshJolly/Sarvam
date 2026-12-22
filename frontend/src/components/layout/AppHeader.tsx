@@ -68,25 +68,7 @@ export function AppHeader({
           <h1 className="min-w-0 truncate text-sm font-medium text-text text-center">{question}</h1>
         </Tooltip>
       ) : (
-        <div className="flex-1 hidden md:flex items-center justify-center px-4">
-          <nav
-            aria-label="Section Navigation"
-            className="flex items-center gap-1.5 text-sm font-medium text-text-muted bg-surface-2/90 border border-border-hairline px-2 py-1 rounded-full shadow-xs"
-          >
-            <a
-              href="#methodology"
-              className="px-3.5 py-1 rounded-full text-text-muted hover:text-text hover:bg-surface transition-all"
-            >
-              Methodology
-            </a>
-            <a
-              href="#architecture"
-              className="px-3.5 py-1 rounded-full text-text-muted hover:text-text hover:bg-surface transition-all"
-            >
-              Architecture
-            </a>
-          </nav>
-        </div>
+        <div className="flex-1" />
       )}
 
       {/* Right: User Auth & Workspace controls */}
@@ -184,7 +166,7 @@ export function AppHeader({
             </a>
             <a
               href="#/register"
-              className="text-sm font-medium text-white bg-brand hover:opacity-90 px-3.5 py-1.5 rounded-lg transition-colors shadow-sm"
+              className="text-sm font-medium text-on-brand bg-brand hover:opacity-90 px-3.5 py-1.5 rounded-lg transition-colors shadow-sm"
             >
               Register
             </a>

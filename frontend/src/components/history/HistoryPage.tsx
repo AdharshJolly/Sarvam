@@ -153,7 +153,7 @@ export function HistoryPage() {
                   htmlFor="history-login-email"
                   className="block text-sm font-semibold text-text mb-1.5 uppercase tracking-wider"
                 >
-                  Researcher ID / Email
+                  Email address
                 </label>
                 <input
                   id="history-login-email"
@@ -198,7 +198,7 @@ export function HistoryPage() {
               <button
                 type="submit"
                 disabled={loginSubmitting}
-                className="w-full h-11 mt-2 bg-brand hover:opacity-90 text-white font-medium text-sm rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+                className="w-full h-11 mt-2 bg-brand hover:opacity-90 text-on-brand font-medium text-sm rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50"
               >
                 {loginSubmitting ? (
                   <>
@@ -233,7 +233,7 @@ export function HistoryPage() {
                 className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text transition-colors"
               >
                 <Icon name="CornerDownLeft" size={14} />
-                <span>Return to Overview</span>
+                <span>Back to home</span>
               </a>
             </div>
           </div>
@@ -274,7 +274,7 @@ export function HistoryPage() {
 
           <a
             href="#/workspace"
-            className="h-8 px-3.5 bg-brand hover:opacity-90 text-white text-sm font-medium rounded-lg flex items-center gap-1.5 transition-all shadow-sm"
+            className="h-8 px-3.5 bg-brand hover:opacity-90 text-on-brand text-sm font-medium rounded-lg flex items-center gap-1.5 transition-all shadow-sm"
           >
             <Icon name="Plus" size={14} />
             <span>New Run</span>
@@ -313,7 +313,7 @@ export function HistoryPage() {
               Run history
             </h1>
             <p className="text-sm text-text-muted mt-0.5">
-              Every run you started, newest first. Open one to see its evidence and report.
+              Your runs, plus shared example runs, newest first. Open one to see its evidence and report.
             </p>
           </div>
 
@@ -357,7 +357,7 @@ export function HistoryPage() {
               {runs.length === 0 ? (
                 <a
                   href="#/workspace"
-                  className="mt-3 px-4 py-2 bg-brand text-white rounded-lg font-medium text-sm hover:opacity-90 transition-colors"
+                  className="mt-3 px-4 py-2 bg-brand text-on-brand rounded-lg font-medium text-sm hover:opacity-90 transition-colors"
                 >
                   Start a Research Run
                 </a>
@@ -389,7 +389,17 @@ export function HistoryPage() {
                         <div className="font-medium text-text truncate" title={r.question}>
                           {r.question}
                         </div>
-                        <div className="font-mono text-sm text-text-muted">{r.id}</div>
+                        <div className="font-mono text-sm text-text-muted">
+                          {r.id}
+                          {r.user_id ? null : (
+                            <span
+                              className="ml-2 font-sans text-sm font-medium"
+                              title="Not owned by any account; every signed-in user can open it"
+                            >
+                              Shared
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 px-3">
                         <span className="inline-block px-2.5 py-0.5 rounded-full text-sm font-semibold bg-accent text-brand border border-border-hairline">

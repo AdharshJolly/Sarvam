@@ -59,3 +59,18 @@ export function safeHref(url: string): string | undefined {
     return undefined;
   }
 }
+
+const SHORT_OF_ORIGINS = /^(.*): (\d+) of the (\d+) independent origins required\.(.*)$/s;
+
+/**
+ * Display wording for a stored coverage reason. The stored text stays as the backend wrote it
+ * (it is part of recorded writer prompts); only the "N of the M independent origins required"
+ * case is reworded, because the leading origin count also includes partial support.
+ */
+export function coverageReasonText(reason: string): string {
+  const m = SHORT_OF_ORIGINS.exec(reason);
+  if (!m) return reason;
+  const [, summary, have, need, rest] = m;
+  const verb = have === "1" ? "fully supports" : "fully support";
+  return `${summary}, but only ${have} ${verb} this slot; ${need} independent origins are needed.${rest}`;
+}

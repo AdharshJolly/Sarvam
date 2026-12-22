@@ -101,7 +101,7 @@ export function AccountPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-text selection:bg-brand selection:text-white">
+    <div className="min-h-screen flex flex-col bg-background text-text selection:bg-brand selection:text-on-brand">
       <AppHeader
         runId={null}
         question={undefined}
@@ -166,7 +166,7 @@ export function AccountPage() {
             </p>
             <a
               href="#/signin"
-              className="inline-flex items-center justify-center text-sm font-medium text-white bg-brand px-4 py-2 rounded-lg hover:opacity-95 transition-opacity"
+              className="inline-flex items-center justify-center text-sm font-medium text-on-brand bg-brand px-4 py-2 rounded-lg hover:opacity-95 transition-opacity"
             >
               Sign In to Your Account
             </a>
@@ -233,7 +233,7 @@ export function AccountPage() {
                   <span className="text-sm font-medium text-text-muted uppercase tracking-wider block mb-1">
                     Active Session Expiry
                   </span>
-                  <span className="text-sm text-text font-mono">7 Days (PBKDF2/SHA-256)</span>
+                  <span className="text-sm text-text font-mono">7 days</span>
                 </div>
 
                 <div className="p-4 bg-background border border-border-hairline rounded-lg">
@@ -319,7 +319,7 @@ export function AccountPage() {
                   <Button
                     type="submit"
                     disabled={saving}
-                    className="bg-brand text-white font-medium px-5 py-2 rounded-lg hover:opacity-95"
+                    className="bg-brand text-on-brand font-medium px-5 py-2 rounded-lg hover:opacity-95"
                   >
                     {saving ? "Saving Changes..." : "Save Profile Details"}
                   </Button>
@@ -410,7 +410,7 @@ export function AccountPage() {
               variant="danger"
               disabled={deleteConfirmText !== "DELETE" || deleting}
               onClick={handleDeleteAccount}
-              className="bg-bad-fg text-white hover:opacity-90 border-transparent"
+              className="bg-bad-fg text-bg hover:opacity-90 border-transparent"
             >
               {deleting ? "Purging Data..." : "Permanently Delete My Data"}
             </Button>

@@ -10,6 +10,7 @@ import {
   slotStats,
   slotsOf,
 } from "../../state/selectors";
+import { coverageReasonText } from "../../lib/format";
 import { useSession } from "../../state/useRunSession";
 import { CoverageMatrix, MatrixTable } from "../CoverageMatrix";
 import { OriginGroupView } from "../OriginGroupView";
@@ -207,7 +208,7 @@ export function MatrixPanel({
           {selCell ? (
             <div className="mb-3 rounded-md p-3 bg-surface-2">
               <p className="label mb-1">Reason</p>
-              <p>{selCell.reason}</p>
+              <p>{coverageReasonText(selCell.reason)}</p>
             </div>
           ) : null}
           <div className="mb-4 flex flex-wrap gap-2">

@@ -56,7 +56,7 @@ export function SignInPage() {
             Sign in to Workspace
           </h1>
           <p className="text-sm text-text-muted mt-1">
-            Access autonomous research briefs and cryptographic audit trails
+            Open your research runs, reports and evidence trails
           </p>
         </div>
 
@@ -130,7 +130,7 @@ export function SignInPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full h-11 mt-2 bg-brand hover:opacity-90 text-white font-medium text-sm rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+              className="w-full h-11 mt-2 bg-brand hover:opacity-90 text-on-brand font-medium text-sm rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50"
             >
               {submitting ? (
                 <>
@@ -165,7 +165,7 @@ export function SignInPage() {
             className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text transition-colors"
           >
             <Icon name="CornerDownLeft" size={14} />
-            <span>Back to Public Workspace</span>
+            <span>Back to home</span>
           </a>
         </div>
       </div>

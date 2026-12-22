@@ -1,5 +1,6 @@
 import type { CoverageCell, CoverageState, Dimension, DimensionRollup, EvidenceSlot } from "@contracts/types";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { coverageReasonText } from "../lib/format";
 import { type GridPos, firstCell, gridMove } from "../lib/grid";
 import { Badge } from "./ui/Badge";
 import { Card } from "./ui/Card";
@@ -207,7 +208,7 @@ export function CoverageMatrix(p: CoverageMatrixProps) {
                       </div>
 
                       <span className="line-clamp-2 text-sm text-text-muted mt-1.5 leading-relaxed font-normal">
-                        {cell ? cell.reason : "Awaiting coverage analysis."}
+                        {cell ? coverageReasonText(cell.reason) : "Awaiting coverage analysis."}
                       </span>
                     </button>
                   </div>
@@ -265,7 +266,7 @@ export function MatrixTable(p: CoverageMatrixProps) {
                     <td className="mono p-2.5">{st.sources}</td>
                     <td className="mono p-2.5">{st.origins}</td>
                     <td className="mono p-2.5">{cell?.open_conflicts ?? 0}</td>
-                    <td className="p-2.5 text-text-muted">{cell ? cell.reason : "Awaiting coverage analysis."}</td>
+                    <td className="p-2.5 text-text-muted">{cell ? coverageReasonText(cell.reason) : "Awaiting coverage analysis."}</td>
                   </tr>
                 );
               }),

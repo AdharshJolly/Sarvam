@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-05T00:00:00Z",
+  "title": "Design System: Sarvam",
+  "extensions": {
+    "colorMeta": {
+      "brand": { "role": "primary", "displayName": "Ultramarine Fix", "canonical": "#2438b8", "tonalRamp": ["#0d1a5c", "#16247f", "#2438b8", "#4558d0", "#6b7cdf", "#8da0ff", "#c3ccfa", "#e4e8fb"] },
+      "brand-dark": { "role": "primary", "displayName": "Ultramarine Fix (dark theme)", "canonical": "#8da0ff", "tonalRamp": ["#1a2670", "#2438b8", "#4558d0", "#6b7cdf", "#8da0ff", "#adbaff", "#d0d8ff", "#eceffe"] },
+      "sheet-bg": { "role": "neutral", "displayName": "Cool Paper", "canonical": "#f4f6f8", "tonalRamp": ["#12161c", "#2b323c", "#4a5565", "#7a8596", "#a9b2bf", "#c4ccd8", "#dde2ea", "#f4f6f8"] },
+      "sheet-bg-dark": { "role": "neutral", "displayName": "Night Sheet", "canonical": "#0b0f1a", "tonalRamp": ["#0b0f1a", "#121829", "#1b2338", "#232c42", "#34405c", "#5b6783", "#9aa4b8", "#eef1f7"] },
+      "ink": { "role": "neutral", "displayName": "Field Ink", "canonical": "#12161c", "tonalRamp": ["#12161c", "#222831", "#343c48", "#4a5565", "#6b7686", "#929cab", "#c4ccd8", "#eaeef3"] },
+      "ink-muted": { "role": "neutral", "displayName": "Graphite", "canonical": "#4a5565", "tonalRamp": ["#12161c", "#2b323c", "#4a5565", "#677282", "#8892a1", "#a9b2bf", "#d0d6df", "#eaeef3"] },
+      "hairline": { "role": "neutral", "displayName": "Grid Hairline", "canonical": "#dde2ea", "tonalRamp": ["#4a5565", "#7a8596", "#a9b2bf", "#c4ccd8", "#dde2ea", "#e6eaf0", "#eef1f5", "#f4f6f8"] },
+      "no-fix-fg": { "role": "secondary", "displayName": "No-Fix Red", "canonical": "#c5221f", "tonalRamp": ["#5c0f0d", "#8a1715", "#c5221f", "#e0504d", "#f87171", "#fba6ab", "#fdd0d3", "#fee9ea"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Landing H1 only. Archivo 700, tight tracking." },
+      "headline": { "displayName": "Headline", "purpose": "Landing section H2s." },
+      "title": { "displayName": "Title", "purpose": "Header wordmark." },
+      "body": { "displayName": "Body", "purpose": "Section paragraphs in Graphite, 52ch max." },
+      "body-lead": { "displayName": "Lead", "purpose": "Hero paragraph under the H1." },
+      "label": { "displayName": "Label", "purpose": "Buttons, nav links, notices, captions." },
+      "report": { "displayName": "Report", "purpose": "Report reader prose, evidence drawer claim text, run status line. --font-display." }
+    },
+    "shadows": [
+      { "name": "elevation-light", "value": "0 2px 10px rgba(18, 22, 60, 0.10), 0 1px 3px rgba(18, 22, 40, 0.06)", "purpose": "App-level elevation token; not used on the landing." },
+      { "name": "elevation-dark", "value": "0 4px 20px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4)", "purpose": "Dark theme counterpart." },
+      { "name": "flash-ring", "value": "0 0 0 3px var(--color-brand-secondary)", "purpose": "Workspace cell whose state just changed; fades over 1.2s." }
+    ],
+    "motion": [
+      { "name": "survey-draw", "value": "600ms cubic-bezier(0.25, 1, 0.5, 1)", "purpose": "Bearings draw in once, staggered 140ms per line." },
+      { "name": "survey-fix-in", "value": "240ms ease-out 560ms", "purpose": "Fix or No-fix mark fades in as the lines arrive." },
+      { "name": "enter", "value": "200ms ease-out", "purpose": "--animate-enter; fade-up of 6px for entering content." },
+      { "name": "enter-fast", "value": "120ms ease-out", "purpose": "--animate-enter-fast." },
+      { "name": "enter-slow", "value": "320ms ease-out", "purpose": "--animate-enter-slow." },
+      { "name": "reduced-motion", "value": "animation: none; transition: none", "purpose": "All motion is disabled under prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "container", "value": "1120px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Brand fill action that starts a research inquiry.",
+      "html": "<a class=\"ds-btn-primary\" href=\"#\"><span>Start a research inquiry</span><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/></svg></a>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; background: var(--color-brand); color: var(--color-on-brand); padding: 12px 24px; border-radius: 8px; font-size: 14px; font-weight: 600; line-height: 1.43; text-decoration: none; transition: opacity 150ms; } .ds-btn-primary:hover { opacity: 0.9; } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-brand-secondary); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined companion action, e.g. Create account.",
+      "html": "<a class=\"ds-btn-secondary\" href=\"#\">Create account</a>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; padding: 12px 20px; border: 1px solid var(--color-border-strong); border-radius: 8px; color: var(--color-text); font-size: 14px; font-weight: 600; text-decoration: none; transition: background-color 150ms; } .ds-btn-secondary:hover { background: var(--color-surface-2); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-brand-secondary); outline-offset: 2px; }"
+    },
+    {
+      "name": "Header Navigation",
+      "kind": "nav",
+      "refersTo": "nav-cta",
+      "description": "Wordmark left, account links right, compact brand CTA.",
+      "html": "<header class=\"ds-nav\"><a class=\"ds-nav-mark\" href=\"#\">Sarvam</a><nav class=\"ds-nav-links\"><a class=\"ds-nav-link\" href=\"#\">Sign in</a><a class=\"ds-nav-cta\" href=\"#\">Create account</a></nav></header>",
+      "css": ".ds-nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; } .ds-nav-mark { font-family: var(--font-heading); font-size: 18px; font-weight: 700; letter-spacing: -0.025em; color: var(--color-text); text-decoration: none; } .ds-nav-links { display: flex; align-items: center; gap: 16px; font-size: 14px; } .ds-nav-link { font-weight: 600; color: var(--color-text); } .ds-nav-link:hover { text-decoration: underline; } .ds-nav-cta { background: var(--color-brand); color: var(--color-on-brand); padding: 8px 16px; border-radius: 8px; font-weight: 600; text-decoration: none; } .ds-nav-cta:hover { opacity: 0.9; } .ds-nav-cta:focus-visible, .ds-nav-link:focus-visible { outline: 2px solid var(--color-brand-secondary); outline-offset: 2px; }"
+    },
+    {
+      "name": "Evidence Quote Card",
+      "kind": "card",
+      "refersTo": "figure-card",
+      "description": "Claim over a verbatim quote with the matched text highlighted.",
+      "html": "<figure class=\"ds-card\"><p class=\"ds-claim\">Claim: The pilot reduced average wait time by 18%.</p><blockquote class=\"ds-quote\">...average wait time fell from 50 to 41 minutes, <mark class=\"ds-mark\">a reduction of 18%</mark>, measured over the first quarter...</blockquote><figcaption class=\"ds-cap\">Illustrative. The highlighted quote must exist in the stored passage, or the claim is rejected.</figcaption></figure>",
+      "css": ".ds-card { margin: 0; background: var(--color-surface); border: 1px solid var(--color-border-hairline); border-radius: 12px; padding: 24px; } .ds-claim { margin: 0; font-weight: 600; color: var(--color-text); } .ds-quote { margin: 16px 0 0; padding-left: 16px; border-left: 2px solid var(--color-brand); font-size: 14px; line-height: 1.625; color: var(--color-text-muted); } .ds-mark { background: color-mix(in srgb, var(--color-brand) 20%, transparent); color: var(--color-text); font-weight: 600; padding: 0 4px; border-radius: 2px; text-decoration: underline; text-decoration-color: var(--color-brand); text-decoration-thickness: 2px; text-underline-offset: 4px; } .ds-cap { margin-top: 16px; font-size: 14px; color: var(--color-text-muted); }"
+    },
+    {
+      "name": "No-Fix Notice",
+      "kind": "custom",
+      "refersTo": "no-fix-notice",
+      "description": "Failure statement shown when sources do not cross.",
+      "html": "<p class=\"ds-nofix\">Insufficient evidence: sources do not cross <span class=\"ds-nofix-note\">(illustrative)</span></p>",
+      "css": ".ds-nofix { display: inline-block; margin: 0; padding: 12px 16px; border: 1px solid var(--color-bad-border); border-radius: 8px; background: var(--color-bad-bg); color: var(--color-bad-fg); font-size: 14px; font-weight: 600; } .ds-nofix-note { margin-left: 8px; font-weight: 400; }"
+    },
+    {
+      "name": "Survey Diagram (fix)",
+      "kind": "custom",
+      "refersTo": "survey-diagram",
+      "description": "Signature field sheet: three independent bearings converge on one marked fix.",
+      "html": "<svg class=\"ds-survey\" viewBox=\"0 0 440 400\" role=\"img\" aria-label=\"Illustrative: three independent sources agree on one point.\"><g stroke=\"var(--color-border-hairline)\" stroke-width=\"1\"><line x1=\"0\" x2=\"440\" y1=\"80\" y2=\"80\"/><line x1=\"0\" x2=\"440\" y1=\"160\" y2=\"160\"/><line x1=\"0\" x2=\"440\" y1=\"240\" y2=\"240\"/><line x1=\"0\" x2=\"440\" y1=\"320\" y2=\"320\"/><line x1=\"80\" x2=\"80\" y1=\"0\" y2=\"400\"/><line x1=\"160\" x2=\"160\" y1=\"0\" y2=\"400\"/><line x1=\"240\" x2=\"240\" y1=\"0\" y2=\"400\"/><line x1=\"320\" x2=\"320\" y1=\"0\" y2=\"400\"/></g><g stroke=\"var(--color-text)\" stroke-width=\"1.75\" stroke-linecap=\"round\"><line x1=\"36\" y1=\"318\" x2=\"318\" y2=\"168\"/><line x1=\"52\" y1=\"56\" x2=\"318\" y2=\"168\"/><line x1=\"372\" y1=\"352\" x2=\"318\" y2=\"168\"/></g><g fill=\"var(--color-surface)\" stroke=\"var(--color-text)\" stroke-width=\"1.75\"><circle cx=\"36\" cy=\"318\" r=\"5\"/><circle cx=\"52\" cy=\"56\" r=\"5\"/><circle cx=\"372\" cy=\"352\" r=\"5\"/></g><g font-family=\"var(--font-sans)\" font-size=\"13\" fill=\"var(--color-text-muted)\"><text x=\"36\" y=\"346\">Source A</text><text x=\"52\" y=\"40\">Source B</text><text x=\"372\" y=\"376\" text-anchor=\"middle\">Source C</text></g><circle cx=\"318\" cy=\"168\" r=\"13\" fill=\"none\" stroke=\"var(--color-brand)\" stroke-width=\"2\"/><circle cx=\"318\" cy=\"168\" r=\"4.5\" fill=\"var(--color-brand)\"/><text x=\"338\" y=\"154\" font-size=\"14\" font-weight=\"600\" fill=\"var(--color-brand)\" font-family=\"var(--font-sans)\">Fix</text></svg>",
+      "css": ".ds-survey { width: 100%; max-width: 440px; height: auto; display: block; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Triangulation Field Sheet",
+    "overview": "Sarvam looks like a surveyor's field sheet. A pale, gridded ground carries thin ink bearings drawn from labelled stations (Source A, B, C). When independent bearings cross at one point, that point is marked in ultramarine and named \"Fix\". When they do not cross, the sheet shows a dashed error segment in the failure red and says \"No fix\". The visual system exists to make that one distinction legible: agreement is the only thing that earns the brand color.\n\nThe landing page is calm, ruled and quiet. Sections are separated by hairlines rather than boxes or shadows; headings are heavy and tight; body copy is plain and muted; the single illustrative diagram carries the story. Everything on the marketing surface that is not real data is labelled \"Illustrative\". The workspace behind it reuses the same tokens at higher density.",
+    "keyCharacteristics": [
+      "Flat, hairline-ruled sheet; no shadows on the landing surface.",
+      "Ultramarine is reserved for agreement (fix point, primary action, quote highlight); red is reserved for failure to agree.",
+      "Heavy grotesque headings (Archivo 700) over a humanist body (Fira Sans); a serif only where a report is read.",
+      "Light and dark themes are both first-class and share one semantic token set.",
+      "Motion is a single draw-in of the bearings, then stillness."
+    ],
+    "rules": [
+      { "name": "The Agreement Rule", "body": "Ultramarine marks agreement and the action that starts a defensible inquiry. It is never decoration; if nothing is being fixed, confirmed or acted on, use ink.", "section": "colors" },
+      { "name": "The One Red Rule", "body": "Red means \"sources do not cross\" or failure. Do not use it for emphasis, urgency or marketing accents.", "section": "colors" },
+      { "name": "The Tokens-Only Rule", "body": "Components reference semantic tokens (bg-brand, text-text-muted, var(--color-border-hairline)); raw hex lives only in tokens.css.", "section": "colors" },
+      { "name": "The Two Voices Rule", "body": "Archivo speaks in headings and the wordmark; Fira Sans speaks everything else, including diagram labels. Do not set body copy in Archivo.", "section": "typography" },
+      { "name": "The Measure Rule", "body": "Prose never exceeds 52ch on the landing and 70ch in the report.", "section": "typography" },
+      { "name": "The Flat Sheet Rule", "body": "At rest, landing surfaces carry a hairline, not a shadow.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do mark every non-real example on public surfaces \"Illustrative\".",
+      "Do reserve ultramarine (#2438b8 / #8da0ff) for agreement, the primary action, and the quote highlight.",
+      "Do separate sections with a 1px hairline and let the grid and whitespace do the structuring.",
+      "Do draw diagrams in ink strokes (1.75px, round caps) on the hairline grid, with Fira Sans labels.",
+      "Do keep text on tokens so light and dark themes both work, and honor prefers-reduced-motion (animations and transitions are disabled globally).",
+      "Do cap landing prose at 52ch and set headings in Archivo 700 with -0.025em tracking."
+    ],
+    "donts": [
+      "Don't use red for anything except failure to agree.",
+      "Don't add shadows to landing surfaces; depth is hairline and tonal.",
+      "Don't put raw hex in components; add or reuse a semantic token.",
+      "Don't set body copy or labels in Archivo, or headings in Fira Sans.",
+      "Don't invent customers, metrics or testimonials; PRODUCT.md records none exist."
+    ]
+  }
+}

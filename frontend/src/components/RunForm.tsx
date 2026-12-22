@@ -156,13 +156,6 @@ export function RunForm() {
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-5" aria-label="Start a research run">
-      <div className="flex items-center justify-between pb-3 border-b border-border-hairline">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-text">Start a research run</h2>
-          <p className="text-sm text-text-muted mt-0.5">Formulate a question for autonomous evidence synthesis</p>
-        </div>
-      </div>
-
       {draft ? (
         <Banner tone="info">
           <span>

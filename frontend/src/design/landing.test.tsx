@@ -26,15 +26,25 @@ function page(node: React.ReactNode): string {
 describe("landing", () => {
   const html = page(<Landing />);
 
-  test("has one h1 and the four demo moments", () => {
+  test("has one h1 and the three survey moments", () => {
     expect(html.match(/<h1/g)).toHaveLength(1);
-    for (const m of ["Coverage matrix", "Independence collapse", "Claim to passage", "Stop decision"]) {
+    for (const m of ["isn&#x27;t done", "When sources don&#x27;t cross, it stops.", "No quote, no claim."]) {
       expect(html).toContain(m);
     }
   });
 
-  test("shows a backend status region", () => {
-    expect(html).toContain('role="status"');
+  test("labels examples as illustrative and shows the insufficient verdict", () => {
+    expect(html).toContain("Illustrative");
+    expect(html).toContain("Insufficient evidence");
+  });
+
+  test("nav is a slim sticky bar with links to real sections only", () => {
+    expect(html).toContain("sticky");
+    expect(html).not.toContain("Methodology");
+    for (const id of ["how", "stops", "limits", "faq"]) {
+      expect(html).toContain(`href="#${id}"`);
+      expect(html).toContain(`id="${id}"`);
+    }
   });
 });
 

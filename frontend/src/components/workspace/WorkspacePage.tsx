@@ -53,7 +53,7 @@ export function WorkspacePage() {
               <a
                 href="#/signin"
                 onClick={() => sessionStorage.setItem("sarvam_auth_redirect", "#/workspace")}
-                className="w-full sm:w-auto px-5 py-2.5 bg-brand hover:opacity-90 text-white font-medium text-sm rounded-lg transition-all shadow-sm flex items-center justify-center gap-2"
+                className="w-full sm:w-auto px-5 py-2.5 bg-brand hover:opacity-90 text-on-brand font-medium text-sm rounded-lg transition-all shadow-sm flex items-center justify-center gap-2"
               >
                 <span>Sign In to Workspace</span>
                 <Icon name="ArrowRight" size={16} aria-hidden />
@@ -73,7 +73,7 @@ export function WorkspacePage() {
                 className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text transition-colors"
               >
                 <Icon name="CornerDownLeft" size={14} aria-hidden />
-                <span>Return to Overview</span>
+                <span>Back to home</span>
               </a>
             </div>
           </div>

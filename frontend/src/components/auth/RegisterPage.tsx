@@ -182,7 +182,7 @@ export function RegisterPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full h-11 mt-2 bg-brand hover:opacity-90 text-white font-medium text-sm rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+              className="w-full h-11 mt-2 bg-brand hover:opacity-90 text-on-brand font-medium text-sm rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50"
             >
               {submitting ? (
                 <>
@@ -217,7 +217,7 @@ export function RegisterPage() {
             className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text transition-colors"
           >
             <Icon name="CornerDownLeft" size={14} />
-            <span>Back to Public Workspace</span>
+            <span>Back to home</span>
           </a>
         </div>
       </div>

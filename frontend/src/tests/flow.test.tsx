@@ -76,8 +76,8 @@ describe("user flow & access control", () => {
     const html = renderWithAuth(<Landing />);
     expect(html).not.toContain("Zero-Training Guarantee");
     expect(html).not.toContain("Verbatim Hash Audits");
-    expect(html).toContain("Methodology");
-    expect(html).toContain("Architecture");
+    expect(html).not.toContain("Methodology");
+    expect(html).toContain("Start a research inquiry");
     expect(html).not.toContain("Benchmarks");
     expect(html).not.toContain("Pricing");
   });

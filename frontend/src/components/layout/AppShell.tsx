@@ -177,6 +177,7 @@ function Shell() {
         </div>
       ) : null}
 
+      {!runId && page === "landing" ? null : (
       <AppHeader
         runId={runId}
         question={run?.question}
@@ -191,6 +192,7 @@ function Shell() {
         onOpenStatus={() => setStatusOpen(true)}
         onOpenActivity={() => setActivityOpen(true)}
       />
+      )}
 
       {/* Below lg the rail is a sheet, so keep the current step in view and one tap from it. */}
       {runId && run ? (
@@ -238,7 +240,7 @@ function Shell() {
         }`}
       >
         {runId ? <LeftRail collapsed={collapsed} onToggle={toggleRail} onOpenMeter={goMeter} /> : null}
-        <main id="main-content" className="min-w-0 p-4 pb-24 md:pb-4 lg:p-6" tabIndex={-1}>
+        <main id="main-content" className={`min-w-0 ${!runId && page === "landing" ? "" : "p-4 pb-24 md:pb-4 lg:p-6"}`} tabIndex={-1}>
           {!runId ? (
             <Landing />
           ) : (

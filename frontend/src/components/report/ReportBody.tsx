@@ -43,7 +43,7 @@ export function Inlines({ nodes, resolvable, onCite }: { nodes: Inline[]; resolv
           <button
             key={i}
             type="button"
-            className="mono mx-0.5 rounded-full border border-brand/30 bg-accent/60 px-2 py-0.5 text-sm font-semibold text-brand transition-all hover:bg-brand hover:text-white"
+            className="mono mx-0.5 rounded-full border border-brand/30 bg-accent/60 px-2 py-0.5 text-sm font-semibold text-brand transition-all hover:bg-brand hover:text-on-brand"
             aria-label={`Open evidence for claim ${n.id}`}
             onClick={() => onCite(n.id)}
           >
