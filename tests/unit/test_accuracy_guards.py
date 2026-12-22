@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -158,3 +159,19 @@ def test_calls_are_kept_for_writing_and_checking_the_report():
     assert gateway._llm_limit(LLMRole.VERIFIER, "verifier.v2") == 138
     assert gateway._llm_limit(LLMRole.VERIFIER, "report_check.v1") == 150
     assert gateway._llm_limit(LLMRole.WRITER, "writer.v4") == 150
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "<meta " * 100_000,
+        "<meta " + "datePublished " * 50_000,
+        "<meta " + 'content="x" ' * 50_000,
+        '"datePublished"' + " " * 500_000,
+    ],
+    ids=["open tags", "names", "contents", "spaces"],
+)
+def test_a_hostile_page_cannot_stall_the_date_search(page):
+    started = time.perf_counter()
+    assert published_date(page, "", None, now=NOW) is None
+    assert time.perf_counter() - started < 5  # the first version grew with the square of the size

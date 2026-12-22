@@ -8,13 +8,25 @@ it is not suspiciously close to the day the page was read (an "updated today" cl
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
-_META = re.compile(
-    r'"datePublished"\s*:\s*"([^"]+)"'
-    r'|<meta[^>]*(?:article:published_time|datePublished)[^>]*content="([^"]+)"'
-    r'|<meta[^>]*content="([^"]+)"[^>]*(?:article:published_time|datePublished)'
-)
+# Pages are untrusted: every repeat is bounded, and a tag is found first and read second, so a page
+# built to make the search slow cannot (time grows in step with page size).
+_META = re.compile(r'"datePublished"\s{0,20}:\s{0,20}"([^"]{1,100})"|(<meta\b[^>]{0,2000}>)')
+_CONTENT = re.compile(r'content="([^"]{1,100})"')
+
+
+def _stamps(html: str) -> Iterator[str]:
+    for m in _META.finditer(html):
+        if m[1]:
+            yield m[1]
+        elif "article:published_time" in m[2] or "datePublished" in m[2]:
+            content = _CONTENT.search(m[2])
+            if content:
+                yield content[1]
+
+
 _MONTHS = {
     m: i + 1
     for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())
@@ -67,10 +79,8 @@ def date_in_text(text: str, *, now: datetime, dateline: bool = True) -> datetime
 def published_date(
     html: str, text: str, guess: datetime | None, *, now: datetime
 ) -> datetime | None:
-    for groups in _META.findall(html):
-        found = date_in_text(
-            next(g for g in groups if g).replace("T", " "), now=now, dateline=False
-        )
+    for stamp in _stamps(html):
+        found = date_in_text(stamp.replace("T", " "), now=now, dateline=False)
         if found:
             return found
     if guess is not None and now - guess > JUST_NOW:
