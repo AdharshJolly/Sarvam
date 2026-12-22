@@ -15,7 +15,7 @@ from backend.gateway.search import SearchHit
 from backend.intel.challenge import outcome_from_judged
 from backend.intel.coverage import CoverageClaim, CoverageSlot, compute_cell
 from backend.intel.place import place_of
-from backend.intel.stop import StopCell, final_decision
+from backend.intel.stop import StopCell, final_decision, next_termination
 from backend.pipeline import trust
 from backend.pipeline.discover import _Found, _rank_trusted, classify
 from backend.synth.report_verify import certainty_for
@@ -30,6 +30,7 @@ from contracts.models import (
     ClaimStatus,
     CoverageState,
     FailureType,
+    FinalState,
     Mode,
     Scope,
     SourceType,
@@ -156,7 +157,8 @@ def test_unsettled_challenges_are_stated():
         id="H1", run_id="R1", round=1, attack="x", target_slot="D1S1",
         outcome=ChallengeOutcome.UNRESOLVED,
     )  # fmt: skip
-    decision = final_decision(cells, 0, [ch], TerminationReason.CRITERIA_MET)
+    decision = final_decision(cells, 0, [ch], TerminationReason.MAX_ROUNDS)
+    assert decision.state is FinalState.SUFFICIENT_WITH_CAVEATS  # nothing was settled
     assert any("1 of 1 challenge(s) could not be settled" in c for c in decision.caveats)
 
 
@@ -257,3 +259,24 @@ def test_a_follow_up_round_uses_the_pages_it_could_afford(tmp_path, max_fetches)
               if e["type"] == "phase.entered" and e["round"] == 1]  # fmt: skip
     assert {"ACQUIRE", "CLAIMS", "VERIFY"} <= set(phases)
     assert any(e["type"] == "challenge.outcome" for e in events)
+
+
+def test_a_run_that_could_stop_uses_its_rounds_while_points_are_open_and_it_still_gains():
+    cells = [
+        StopCell("A", "Demand", True, CoverageState.GREEN),
+        StopCell("B", "Theft", False, CoverageState.AMBER),
+    ]
+    ch = Challenge(
+        id="H1", run_id="R1", round=1, attack="x", outcome=ChallengeOutcome.STRENGTHENED
+    )  # fmt: skip
+
+    def end(cells=cells, round=1, gain=1, thorough=True):
+        return next_termination(
+            cells, 0, [ch], round=round, max_rounds=2, gain=gain, thorough=thorough
+        )
+
+    assert end() is None
+    assert end(thorough=False) is TerminationReason.CRITERIA_MET
+    assert end(gain=0) is TerminationReason.CRITERIA_MET
+    assert end(round=2) is TerminationReason.CRITERIA_MET
+    assert end(cells=cells[:1]) is TerminationReason.CRITERIA_MET

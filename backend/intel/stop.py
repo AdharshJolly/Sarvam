@@ -66,7 +66,15 @@ def criteria_met(cells: list[StopCell], open_conflicts: int, challenges: list[Ch
         all(c.state is CoverageState.GREEN for c in cells if c.critical)
         and open_conflicts == 0
         and completed_challenge_rounds(challenges) >= 1
+        and any(c.outcome is not ChallengeOutcome.UNRESOLVED for c in challenges if c.outcome)
         and not any(c.outcome is ChallengeOutcome.WEAKENED for c in challenges)
+    )
+
+
+def worth_another_look(cells: list[StopCell], challenges: list[Challenge]) -> bool:
+    """CL-34: the criteria hold, but a point is still thin or a challenge is still open."""
+    return any(c.state is not CoverageState.GREEN for c in cells) or any(
+        c.outcome is ChallengeOutcome.UNRESOLVED for c in challenges
     )
 
 
@@ -79,18 +87,22 @@ def next_termination(
     max_rounds: int,
     gain: int | None,
     hard_limit: TerminationReason | None = None,
+    thorough: bool = False,
 ) -> TerminationReason | None:
     """The reason the run ends after `round`, or None to run another follow-up round.
 
     A hard limit wins over everything. Otherwise the run ends when the criteria are met, when a
     completed challenge round brought no marginal gain (`gain` is None for round 0), or when the
     follow-up rounds are used up. Before a challenge round has completed, only the round limit and
-    hard limits end the run: at least one challenge must run.
+    hard limits end the run: at least one challenge must run. With `thorough` (CL-34) a run that
+    meets the criteria still uses its remaining rounds while they bring gains and something is open.
     """
     if hard_limit is not None:
         return hard_limit
     if criteria_met(cells, open_conflicts, challenges):
-        return TerminationReason.CRITERIA_MET
+        more = thorough and round < max_rounds and gain != 0
+        if not (more and worth_another_look(cells, challenges)):
+            return TerminationReason.CRITERIA_MET
     if completed_challenge_rounds(challenges) >= 1 and gain == 0:
         return TerminationReason.NO_MARGINAL_GAIN
     if round >= max_rounds:

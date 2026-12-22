@@ -383,6 +383,7 @@ async def run_research(
                 focused=settings.thresholds.focused_queries,
                 include_red=v2,
                 trusted=settings.thresholds.trusted_sources,
+                include_thin=settings.thresholds.trusted_sources,
                 question=run.question,
             )
             em.emit(
@@ -417,6 +418,7 @@ async def run_research(
                 max_rounds=run.budget.max_followup_rounds,
                 gain=gain,
                 hard_limit=_wrapup_reason(gateway),
+                thorough=settings.thresholds.trusted_sources,
             )
             if termination is not None:
                 break

@@ -508,6 +508,7 @@ def create_gap_tasks(
     focused: bool = False,
     question: str = "",
     include_red: bool = False,
+    include_thin: bool = False,
     trusted: bool = False,
 ) -> list[Task]:
     """Store one follow-up task per critical slot that is not GREEN (FR-14). The tasks are
@@ -534,6 +535,7 @@ def create_gap_tasks(
             seeds=seeds,
             place_names=place_of(question, scope).names,
             include_red=include_red,
+            include_thin=include_thin,
         )
     else:
         made = generate_gap_tasks(slots, attributes, cells, queries, scope, include_red=include_red)
