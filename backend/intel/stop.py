@@ -41,6 +41,7 @@ class StopCell:
     name: str
     critical: bool
     state: CoverageState
+    weak_sources: bool = False  # nothing above tier 3 supports it
 
 
 def marginal_gain(previous: dict[str, CoverageState], current: dict[str, CoverageState]) -> int:
@@ -124,6 +125,12 @@ def final_decision(
     empty = [c.name for c in cells if not c.critical and c.state is CoverageState.RED]
     if empty:
         caveats.append(f"No evidence yet for: {', '.join(empty)}.")
+    weak = [c.name for c in cells if c.weak_sources and c.state is CoverageState.GREEN]
+    if weak:
+        caveats.append(
+            "Rests only on blogs, vendor or market-report pages (no official, news or "
+            f"first-party source): {', '.join(weak)}."
+        )
     if not met:
         red = [c.name for c in critical if c.state is CoverageState.RED]
         amber = [c.name for c in critical if c.state is CoverageState.AMBER]
@@ -169,8 +176,23 @@ def coverage_states(conn: sqlite3.Connection, run_id: str, round: int) -> dict[s
 
 def stop_cells(conn: sqlite3.Connection, run_id: str, round: int) -> list[StopCell]:
     slots = {s.id: s for s in repo.list_slots(conn, run_id)}
+    best_tier = dict(
+        conn.execute(
+            "SELECT c.slot_id, MIN(s.authority_tier) FROM claims c"
+            " JOIN evidence_links l ON l.claim_id=c.id AND l.verdict='supports'"
+            " JOIN passages p ON p.id=l.passage_id JOIN sources s ON s.id=p.source_id"
+            " WHERE c.run_id=? GROUP BY c.slot_id",
+            (run_id,),
+        ).fetchall()
+    )
     return [
-        StopCell(c.slot_id, slots[c.slot_id].name, slots[c.slot_id].critical, c.state)
+        StopCell(
+            c.slot_id,
+            slots[c.slot_id].name,
+            slots[c.slot_id].critical,
+            c.state,
+            weak_sources=(best_tier.get(c.slot_id) or 3) >= 3,
+        )
         for c in repo.list_coverage(conn, run_id, round=round)
     ]
 

@@ -212,3 +212,13 @@ def test_the_quality_pipeline_batches_extraction_unless_told_otherwise():
     assert Settings.from_env({}).extractor_batch_size == 3
     assert Settings.from_env({"SARVAM_QUALITY_V2": "0"}).extractor_batch_size == 1
     assert Settings.from_env({"SARVAM_EXTRACTOR_BATCH_SIZE": "2"}).extractor_batch_size == 2
+
+
+def test_a_green_slot_with_only_weak_sources_is_said_so():
+    cells = [
+        StopCell("D1S1", "Theft rates", True, CoverageState.GREEN, weak_sources=True),
+        StopCell("D1S2", "Permits", True, CoverageState.GREEN),
+    ]
+    decision = final_decision(cells, 0, [], TerminationReason.BUDGET)
+    note = next(c for c in decision.caveats if c.startswith("Rests only on"))
+    assert "Theft rates" in note and "Permits" not in note
