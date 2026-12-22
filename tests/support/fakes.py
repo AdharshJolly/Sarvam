@@ -118,7 +118,7 @@ class FakeLLM:
         key = prompt_id
         if key not in self.script and key.endswith(".v2"):
             key = key[:-1] + "1"  # a v1 script also answers the v2 prompt (CL-27)
-        if key == "writer.v3" and key not in self.script:
+        if key == "writer.v4" and key not in self.script:
             key = "writer.v2" if "writer.v2" in self.script else "writer.v1"
         items = self.script.get(key)
         if not items:

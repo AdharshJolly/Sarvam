@@ -32,6 +32,7 @@ from contracts.models import (
     Challenge,
     ChallengeOutcome,
     CoverageState,
+    EvidenceSlot,
     FailureType,
     Passage,
     Phase,
@@ -284,6 +285,26 @@ def rank_for_attack(passages: list[Passage], attack: str, k: int) -> list[Passag
     return [passages[i] for i in order[:k]]
 
 
+def evidence_wanted(
+    challenges: list[Challenge], decisive: dict[str, list[Passage]], slots: list[EvidenceSlot]
+) -> list[tuple[EvidenceSlot, list[Passage]]]:
+    """What to extract after a round (CL-35): for each settled challenge, its slot, described by
+    the attack, and the passages that settled it. The first extraction reads a page for its slot
+    in general and can miss the one sentence that decides a challenge."""
+    by_id = {s.id: s for s in slots}
+    out = []
+    for ch in challenges:
+        slot = by_id.get(ch.target_slot or "")
+        if slot is None or not decisive.get(ch.id):
+            continue
+        need = (
+            f"What the passages state, with dates, about whether this is true: {ch.attack} "
+            "Include the latest ruling, decision or figure."
+        )
+        out.append((slot.model_copy(update={"description": need}), decisive[ch.id]))
+    return out
+
+
 async def resolve_challenges(
     gateway: ToolGateway,
     conn: sqlite3.Connection,
@@ -292,13 +313,15 @@ async def resolve_challenges(
     *,
     round: int,
     whole_run: bool = False,
+    decisive: dict[str, list[Passage]] | None = None,
 ) -> list[Challenge]:
     """Assign the outcome of every challenge of `round` that has none, by rule, and emit
     `challenge.outcome`. A challenge whose verifier calls fail stays without an outcome (the round
     is then not a completed challenge) unless a supporting verdict already decided it.
 
     `whole_run` (CL-32) also judges the attack against the best-matching passages the run already
-    holds: a follow-up search often brings nothing on point while the answer is already stored."""
+    holds: a follow-up search often brings nothing on point while the answer is already stored.
+    `decisive` (CL-35) is filled with the passages that settled each settled challenge."""
     pending = [
         c for c in repo.list_challenges(conn, run_id) if c.round == round and c.outcome is None
     ]
@@ -321,6 +344,7 @@ async def resolve_challenges(
         else:
             chosen = rank_for_attack(found, wanted_text, PASSAGES_PER_ATTACK)
         verdicts: list[Verdict] = []
+        verdict_of: dict[str, Verdict] = {}
         incomplete = False
         metrics_list: list[CallMetrics | None] = []
         for i in range(0, len(chosen), BATCH_SIZE):
@@ -348,12 +372,19 @@ async def resolve_challenges(
                 if v.passage_id in wanted and v.passage_id not in seen:
                     seen.add(v.passage_id)
                     verdicts.append(v.verdict)
+                    verdict_of[v.passage_id] = v.verdict
             if seen != wanted:
                 incomplete = True  # the judge skipped a passage: do not conclude from a gap
             metrics_list.append(res.metrics)
         outcome = (outcome_from_judged if whole_run else outcome_by_rule)(verdicts)
         if incomplete and outcome is not ChallengeOutcome.WEAKENED:
             return ch, None, None
+        settled_by = {
+            ChallengeOutcome.WEAKENED: Verdict.SUPPORTS,
+            ChallengeOutcome.STRENGTHENED: Verdict.CONTRADICTS,
+        }.get(outcome)
+        if decisive is not None and settled_by is not None:
+            decisive[ch.id] = [p for p in chosen if verdict_of.get(p.id) is settled_by]
         return ch, outcome, metrics_list[0] if metrics_list else None
 
     for ch, outcome, metrics in await asyncio.gather(*(one(c) for c in pending)):

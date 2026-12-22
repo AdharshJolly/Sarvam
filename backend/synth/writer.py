@@ -78,6 +78,8 @@ def merge_duplicates(rows: list[dict]) -> list[dict]:
         if key in out:
             out[key].setdefault("same_as", []).append(row["id"])
             out[key]["source_tier"] = min(out[key]["source_tier"], row["source_tier"])
+            if row.get("published"):
+                out[key]["published"] = max(out[key]["published"] or "", row["published"])
             if row.get("evidence") == "strong":
                 out[key]["evidence"] = "strong"
         else:
@@ -181,10 +183,12 @@ async def write_draft(
         return WriterResult(ReportDraft(decision_summary=NO_CLAIMS_SUMMARY), [], None)
     dim_name = {d.id: d.name for d in dims}
     tiers: dict[str, int] = {}
+    published: dict[str, str | None] = {}
     for c in claims:
         psg = repo.get_passage(conn, c.passage_id)
         src: Source | None = repo.get_source(conn, psg.source_id) if psg else None
         tiers[c.id] = src.authority_tier if src else 3
+        published[c.id] = src.published_at.date().isoformat() if src and src.published_at else None
     payload = {
         "question": run.question,
         "scope": run.scope.model_dump(),
@@ -207,10 +211,11 @@ async def write_draft(
     if v2:
         prompt, schema = "writer.v2", ReportDraftV2
         if trusted:
-            prompt = "writer.v3"
+            prompt = "writer.v4"
             weak = weak_claim_ids(conn, claims)
             for row in payload["claims"]:
                 row["evidence"] = "weak" if row["id"] in weak else "strong"
+                row["published"] = published[row["id"]]
             payload["challenges"] = _challenge_rows(conn, run.id)
         payload["claims"] = merge_duplicates(payload["claims"])
         payload["gaps"] = _gaps(conn, run.id, why=trusted)

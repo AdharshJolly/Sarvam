@@ -15,9 +15,11 @@ from backend.store import repo
 from backend.synth.report_verify import VerifiedReport
 from contracts.config import Settings
 from contracts.glossary import CHALLENGE_PENDING, READING_GUIDE, entry, gap_text
-from contracts.models import BudgetUsage, Claim, Run, StopDecision
+from contracts.models import BudgetUsage, Claim, ConflictStatus, Run, StopDecision
 
 CITATION = re.compile(r"\[(C\d+)\]")
+# CL-35: explained figures at least this far apart measure different things; they are only counted.
+UNLIKE_FIGURES_PCT = 50
 
 
 class CitationError(ValueError):
@@ -145,18 +147,28 @@ def render_markdown(
 
     lines += ["## Conflicts and unresolved items", ""]
     listed = False
+    unlike = 0
+    trusted = settings.thresholds.trusted_sources
     for x in conflicts:
         if x.claim_a not in by_id or x.claim_b not in by_id:
             continue
         listed = True
+        if trusted and x.status is ConflictStatus.EXPLAINED and x.delta_pct >= UNLIKE_FIGURES_PCT:
+            unlike += 1  # a city's 150 stations and a state's 1,190 never disagreed
+            continue
         note = f" {_sentence(x.explanation)}" if x.explanation else ""
         lines.append(
             f"- {entry('conflict_kind', x.kind.value).label} "
             f"({entry('conflict_status', x.status.value).label.lower()}, "
-            f"{x.delta_pct:.0%} apart) between [{x.claim_a}] and [{x.claim_b}].{note}"
+            f"{x.delta_pct:.0f}% apart) between [{x.claim_a}] and [{x.claim_b}].{note}"
             f"{_conflict_next_step(x)}"
         )
         cited += [x.claim_a, x.claim_b]
+    if unlike:
+        lines.append(
+            f"- {unlike} other pair(s) of figures differ because they measure different things "
+            "(another period, area or scope), so they are not disagreements."
+        )
     for cell in cells:
         slot = slots.get(cell.slot_id)
         if slot and slot.critical and cell.state.value != "GREEN":

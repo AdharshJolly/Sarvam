@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +14,7 @@ from backend.app import create_app
 from backend.gateway import GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.search import SearchHit
-from backend.intel.challenge import outcome_from_judged
+from backend.intel.challenge import evidence_wanted, outcome_from_judged
 from backend.intel.coverage import CoverageClaim, CoverageSlot, compute_cell
 from backend.intel.place import place_of
 from backend.intel.stop import StopCell, final_decision, next_termination
@@ -29,15 +31,17 @@ from contracts.models import (
     ChallengeOutcome,
     ClaimStatus,
     CoverageState,
+    EvidenceSlot,
     FailureType,
     FinalState,
     Mode,
+    Passage,
     Scope,
     SourceType,
     TerminationReason,
     Verdict,
 )
-from tests.support.corpus_run import corpus_deps
+from tests.support.corpus_run import corpus_deps, extractor
 from tests.support.fakes import FakeSearch
 from tests.support.m0 import read_events, runner_for, wait_for_status
 
@@ -280,3 +284,94 @@ def test_a_run_that_could_stop_uses_its_rounds_while_points_are_open_and_it_stil
     assert end(gain=0) is TerminationReason.CRITERIA_MET
     assert end(round=2) is TerminationReason.CRITERIA_MET
     assert end(cells=cells[:1]) is TerminationReason.CRITERIA_MET
+
+
+def challenges(*outcomes: str) -> list[Challenge]:
+    return [
+        Challenge(id=f"H{i}", run_id="R1", round=1, attack="x", outcome=ChallengeOutcome(o))
+        for i, o in enumerate(outcomes)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "solid"),
+    [
+        (["strengthened", "unresolved"], True),
+        (["strengthened", "unresolved", "unresolved", "unresolved", "unresolved"], False),
+        (["unresolved"], False),
+        (["strengthened", "strengthened", "weakened"], False),
+    ],
+)
+def test_an_answer_is_solid_only_when_most_challenges_were_settled(outcomes, solid):
+    cells = [StopCell("A", "Demand", True, CoverageState.GREEN)]
+    state = final_decision(cells, 0, challenges(*outcomes), TerminationReason.MAX_ROUNDS).state
+    assert (state is FinalState.SUFFICIENT) is solid
+
+
+def test_the_passages_that_settled_a_challenge_are_read_again_for_that_question():
+    slot = EvidenceSlot(
+        id="D4S1", run_id="R1", dimension_id="D4", name="Permits", description="Rules"
+    )
+    settled, open_ = challenges("strengthened", "unresolved")
+    settled = settled.model_copy(update={"target_slot": "D4S1", "attack": "Bike taxis are banned."})
+    open_ = open_.model_copy(update={"target_slot": "D4S1"})
+    ruling = Passage(id="P1", source_id="S1", ord=0, text="The court dismissed the appeal.")
+    ((asked, passages),) = evidence_wanted([settled, open_], {"H0": [ruling]}, [slot])
+    assert asked.id == "D4S1" and "Bike taxis are banned." in asked.description
+    assert passages == [ruling]
+
+
+def test_what_settled_a_challenge_becomes_a_cited_claim_and_the_writer_sees_dates(tmp_path):
+    """The fourth live run held the ruling that ended a dispute, never extracted it, and reported
+    the dispute as pending (CL-35)."""
+    asked: list[dict] = []
+
+    def head(messages):
+        return json.loads(messages[1]["content"].split("\n\n<source")[0])
+
+    def extract(messages):
+        h = head(messages)
+        slots = h.get("slots") or [h["slot"]]
+        if "is true" not in slots[0]["description"]:
+            return extractor(messages)
+        asked.append(slots[0])
+        body = messages[1]["content"]
+        pid, text = re.findall(r'<source id="(P\d+)"[^>]*>\n(.*?)\n</source>', body, re.S)[0]
+        quote = " ".join(text.split("\n")[0].split()[:12])
+        claim = {"slot_id": slots[0]["id"], "text": "The dispute ended.", "passage_id": pid}
+        return json.dumps({"claims": [{**claim, "quote": quote}]})
+
+    def verify(messages):
+        rows = [
+            {
+                "claim_id": p["claim_id"],
+                "passage_id": p["passage_id"],
+                "verdict": "contradicts" if p["claim_id"].startswith("H") else "supports",
+                "rationale": "r",
+            }
+            for p in head(messages)["pairs"]
+        ]
+        return json.dumps({"verdicts": rows})
+
+    deps = corpus_deps(
+        llm_script={"extractor.v1": extract, "verifier.v1": verify},
+        withhold=frozenset({"F08", "F10"}),
+        challenge_pages=frozenset({"F08"}),
+    )
+    settings = Settings(
+        env="test", db_path=tmp_path / "t.db", artifact_dir=tmp_path / "art",
+        llm_model_fast="f", llm_model_strong="s",
+        thresholds=Thresholds(trusted_sources=True, sources_per_task=8),
+    )  # fmt: skip
+    with TestClient(create_app(settings, runner=runner_for(deps))) as client:
+        body = {"question": QUESTION, "budget": {"max_searches": 60}}
+        rid = client.post("/api/runs", json=body).json()["id"]
+        assert wait_for_status(client, rid)["run"]["status"] == "completed"
+        state = client.get(f"/api/runs/{rid}/state").json()
+    assert asked
+    ended = [c for c in state["claims"] if c["text"] == "The dispute ended."]
+    assert ended and all(c["status"] == "supported" for c in ended)
+    sent = next(c for c in deps.llm.calls if c["prompt_id"] == "writer.v4")
+    rows = json.loads(sent["messages"][1]["content"])["claims"]
+    assert any(r["text"] == "The dispute ended." for r in rows)
+    assert all("published" in r and "evidence" in r for r in rows)

@@ -60,13 +60,14 @@ def completed_challenge_rounds(challenges: list[Challenge]) -> int:
 
 
 def criteria_met(cells: list[StopCell], open_conflicts: int, challenges: list[Challenge]) -> bool:
-    """SUFFICIENT: all critical slots GREEN, no open conflict, one challenge round complete and no
-    challenge that weakened the conclusion."""
+    """SUFFICIENT: all critical slots GREEN, no open conflict, one challenge round complete, no
+    challenge that weakened the conclusion and at least half of the challenges settled."""
     return (
         all(c.state is CoverageState.GREEN for c in cells if c.critical)
         and open_conflicts == 0
         and completed_challenge_rounds(challenges) >= 1
-        and any(c.outcome is not ChallengeOutcome.UNRESOLVED for c in challenges if c.outcome)
+        and 2 * sum(c.outcome is ChallengeOutcome.UNRESOLVED for c in challenges)
+        <= sum(c.outcome is not None for c in challenges)
         and not any(c.outcome is ChallengeOutcome.WEAKENED for c in challenges)
     )
 

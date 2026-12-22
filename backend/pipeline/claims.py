@@ -267,6 +267,7 @@ async def run_claims(
     *,
     round: int = 0,
     reason: str = "Extracting quote-verified claims from the stored passages.",
+    only: list[tuple[EvidenceSlot, list[Passage]]] | None = None,
 ) -> int:
     """CLAIMS phase. Returns the number of claims stored.
 
@@ -274,6 +275,8 @@ async def run_claims(
     slots of the same source share one call. A call that fails validation after retries
     (STEP_FAILED) or is rate limited is skipped and the run continues. BudgetExceeded and provider
     outages (BLOCKED) are re-raised after finished work has been persisted.
+
+    `only` (CL-35) reads just these (slot, passages) pairs instead of the round's new sources.
     """
     t = settings.thresholds
     size = settings.extractor_batch_size
@@ -290,7 +293,9 @@ async def run_claims(
     task_slot = {task.id: task.slot_id for task in tasks}
     task_round = {task.id: task.round for task in tasks}
     jobs: list[Batch] = []
-    for source in repo.list_sources(conn, run_id, status="fetched"):
+    if only is not None:
+        jobs = [Batch(((slot, tuple(passages)),)) for slot, passages in only if passages]
+    for source in repo.list_sources(conn, run_id, status="fetched") if only is None else []:
         if task_round.get(source.task_id or "", 0) != round:
             continue  # delta only (FR-16): earlier rounds' sources were already processed
         passages = repo.list_passages(conn, source.id)

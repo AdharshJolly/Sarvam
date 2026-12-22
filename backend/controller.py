@@ -28,7 +28,12 @@ from backend.gateway.search import (
 )
 from backend.gateway.ssrf import DefaultSSRFGuard
 from backend.intel.analyze import create_gap_tasks, run_analyze
-from backend.intel.challenge import MAX_ATTACKS, resolve_challenges, run_challenge
+from backend.intel.challenge import (
+    MAX_ATTACKS,
+    evidence_wanted,
+    resolve_challenges,
+    run_challenge,
+)
 from backend.intel.stop import (
     HARD_LIMITS,
     coverage_states,
@@ -67,6 +72,7 @@ from contracts.models import (
     Budget,
     FailureType,
     Mode,
+    Passage,
     Phase,
     Run,
     StopDecision,
@@ -315,15 +321,32 @@ async def run_research(
                 run_extract(conn, em, settings, run_id, round=round)
 
             async def resolve() -> None:
-                if round > 0:
-                    await resolve_challenges(
-                        gateway,
-                        conn,
-                        em,
-                        run_id,
-                        round=round,
-                        whole_run=settings.thresholds.trusted_sources,
-                    )
+                if round == 0:
+                    return
+                trusted = settings.thresholds.trusted_sources
+                decisive: dict[str, list[Passage]] = {}
+                done = await resolve_challenges(
+                    gateway,
+                    conn,
+                    em,
+                    run_id,
+                    round=round,
+                    whole_run=trusted,
+                    decisive=decisive if trusted else None,
+                )
+                wanted = evidence_wanted(done, decisive, repo.list_slots(conn, run_id))
+                # What settled a challenge must be citable in the report (CL-35).
+                if wanted and await run_claims(
+                    gateway,
+                    conn,
+                    em,
+                    settings,
+                    run_id,
+                    round=round,
+                    only=wanted,
+                    reason="Recording the facts that settled the challenges.",
+                ):
+                    await run_verify(gateway, conn, em, settings, run_id, round=round)
 
             async def analyze() -> None:
                 analyzed.add(round)  # set first: a budget error inside still computed coverage
