@@ -315,7 +315,9 @@ def test_the_passages_that_settled_a_challenge_are_read_again_for_that_question(
     settled, open_ = challenges("strengthened", "unresolved")
     settled = settled.model_copy(update={"target_slot": "D4S1", "attack": "Bike taxis are banned."})
     open_ = open_.model_copy(update={"target_slot": "D4S1"})
-    ruling = Passage(id="P1", source_id="S1", ord=0, text="The court dismissed the appeal.")
+    ruling = Passage(
+        id="P1", source_id="S1", idx=0, char_start=0, char_end=32, text="The court dismissed it."
+    )
     ((asked, passages),) = evidence_wanted([settled, open_], {"H0": [ruling]}, [slot])
     assert asked.id == "D4S1" and "Bike taxis are banned." in asked.description
     assert passages == [ruling]
