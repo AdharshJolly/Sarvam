@@ -108,6 +108,7 @@ Open <http://localhost:8000>. Set `SARVAM_PORT` to use a different host port. St
 
 | Variable                                                                                   | Purpose                                                                           |
 | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `SARVAM_QUALITY_V2`                                                                        | `1` (default): two queries per slot, relevance checks, merged duplicate findings  |
 | `SARVAM_MODE`                                                                              | `replay` (offline, default) or `live`                                             |
 | `SARVAM_LLM_PROVIDER`                                                                      | `openai`, `openrouter`, `groq`, or the base URL of any OpenAI-compatible endpoint |
 | `SARVAM_LLM_API_KEY`                                                                       | LLM provider key                                                                  |
@@ -226,7 +227,15 @@ Sarvam/
 | `make check`                     | Full quality gate                                          |
 | `make build`                     | Production frontend build                                  |
 
-> Do not run `make check` with live keys in `.env`: it also runs the live G0 and G1 tests.
+`make check` never touches the network: tests that call real providers are skipped unless `SARVAM_LIVE_TESTS=1` (they spend credits).
+
+### Measuring research quality
+
+| Command | What it does |
+| --- | --- |
+| `uv run python scripts/offline_lab.py --model <ollama model>` | Runs the whole pipeline against a local model and the recorded pages; nothing leaves the machine |
+| `uv run python scripts/live_run.py` | Shows what one live run would cost; add `--approve` to run and record it under `data/live/` |
+| `uv run python scripts/scorecard.py <database>` | Counts on-topic claims, authoritative sources, gaps and repeated facts for a run |
 
 Contracts are canonical. Never edit `contracts/generated/` by hand, and record any change to `contracts/` or `backend/store/schema.sql` in the [change log](docs/decisions/README.md). The frontend uses Bun only; do not create npm, yarn or pnpm lockfiles.
 
