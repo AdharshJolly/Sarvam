@@ -1,3 +1,4 @@
+import { failReasonText } from "../../lib/labels";
 import { useState } from "react";
 import { ageBucket, safeHref } from "../../lib/format";
 import { highlightRanges } from "../../lib/quote";
@@ -128,7 +129,7 @@ function ClaimEvidenceView({ runId, claimId }: { runId: string; claimId: string 
           <li>Retrieved: {source?.retrieved_at ?? "unknown"}</li>
           <li>
             Status: <StateChip spec={sourceStatusChip(source?.status ?? "found")} />
-            {source?.fail_reason ? <span className="text-bad-fg ml-1">{source.fail_reason}</span> : ""}
+            {source?.fail_reason ? <span className={`ml-1 ${source.fail_reason === "provider_text_fallback" ? "text-text-muted" : "text-bad-fg"}`}>{failReasonText(source.fail_reason)}</span> : ""}
           </li>
         </ul>
       </section>

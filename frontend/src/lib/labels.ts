@@ -27,3 +27,23 @@ export function eventHint(type: string): string {
   const rows = GLOSSARY.event as Record<string, { meaning: string }>;
   return rows[type]?.meaning ?? "";
 }
+
+const FAIL_REASONS: Record<string, string> = {
+  provider_text_fallback: "Read from the search engine's copy; the site refused us",
+  timeout: "The site took too long",
+  too_many_redirects: "Too many redirects",
+  ssrf_blocked: "Blocked for safety",
+  too_large: "Page too large",
+  dns_failure: "Address not found",
+  connection_error: "Could not connect",
+  unsupported_type: "File type not supported",
+  http_401: "Sign-in required",
+  http_403: "Site refused access",
+  http_404: "Page not found",
+  http_429: "Site is rate limiting",
+};
+
+/** A source's stored failure code in words; unknown codes are shown as they are, never hidden. */
+export function failReasonText(code: string): string {
+  return FAIL_REASONS[code] ?? (/^http_5\d\d$/.test(code) ? "The site had an error" : code);
+}

@@ -65,7 +65,7 @@ export function ClaimList({
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-text-muted mt-1">
                             {numeric ? (
                               <span>
-                                {c.entity ?? "?"} / {c.attribute ?? "?"} = <strong className="text-text">{c.value_num}</strong> {c.unit ?? ""} {c.period ? `per ${c.period}` : ""}
+                                {c.entity ?? "?"} / {c.attribute ?? "?"} = <strong className="text-text">{c.value_num}</strong> {c.unit ?? ""} {c.period && c.period !== "one_time" ? `per ${c.period}` : ""}
                               </span>
                             ) : null}
                             {source ? <span className="truncate max-w-[20rem]" title={source.domain}>{source.domain}</span> : null}

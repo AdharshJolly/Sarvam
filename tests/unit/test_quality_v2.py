@@ -6,9 +6,10 @@ from backend.gateway.search import SearchHit
 from backend.intel.stop import StopCell, final_decision
 from backend.intel.verify import apply_relevance
 from backend.pipeline.discover import classify, queries_for, relevance
-from backend.pipeline.plan import from_v2, normalise
+from backend.pipeline.plan import find_violations, from_v2, normalise, promote_critical
 from backend.synth.report_verify import VerifiedFinding, merge_findings
 from backend.synth.writer import merge_duplicates
+from contracts.config import Thresholds
 from contracts.llm import PlanV2, VerdictOutV2
 from contracts.models import (
     Budget,
@@ -130,3 +131,28 @@ def test_an_empty_non_critical_slot_is_named_in_the_caveats():
     cells = [StopCell("D1S1", "Payback", False, CoverageState.RED)]
     decision = final_decision(cells, 0, [], TerminationReason.BUDGET)
     assert "No evidence yet for: Payback." in decision.caveats
+
+
+def test_too_few_critical_slots_are_promoted_not_fatal():
+    dims = [
+        {
+            "id": f"D{i}",
+            "name": f"dim {i}",
+            "critical": i == 3,
+            "slots": [
+                {
+                    "id": f"D{i}S{j}",
+                    "name": f"slot {i}{j}",
+                    "description": "d",
+                    "critical": False,
+                    "queries": [f"q{i}{j} one", f"q{i}{j} two"],
+                }
+                for j in (1, 2)
+            ],
+        }
+        for i in range(1, 5)
+    ]
+    plan, _ = from_v2(PlanV2.model_validate({"dimensions": dims}), Budget())
+    assert find_violations(plan, Thresholds())
+    assert promote_critical(plan) == ["slot 31", "slot 32", "slot 11"]
+    assert find_violations(plan, Thresholds()) == []

@@ -142,6 +142,20 @@ def from_v2(raw: PlanV2, budget: Budget) -> tuple[Plan, dict[str, str]]:
     return plan, alts
 
 
+def promote_critical(plan: Plan) -> list[str]:
+    """Mark slots critical until there are enough; returns the names promoted.
+
+    Critical slots make the stop decision stricter, so this only errs towards saying "not done".
+    Slots in critical dimensions go first, in plan order.
+    """
+    slots = [(not d.critical, s) for d in plan.dimensions for s in d.slots]
+    missing = MIN_CRITICAL_SLOTS - sum(s.critical for _, s in slots)
+    picked = [s for _, s in sorted(slots, key=lambda x: x[0]) if not s.critical][: max(0, missing)]
+    for slot in picked:
+        slot.critical = True
+    return [s.name for s in picked]
+
+
 def _merge(a: CallMetrics, b: CallMetrics) -> CallMetrics:
     def add(x: float | None, y: float | None) -> float | None:
         return None if x is None and y is None else (x or 0) + (y or 0)
@@ -161,6 +175,7 @@ async def plan_question(
     budget: Budget,
     thresholds: Thresholds | None = None,
     alt_queries: dict[str, str] | None = None,
+    notes: list[str] | None = None,
 ) -> tuple[Plan, CallMetrics]:
     """Ask the planner, validate in code, allow one repair attempt, else STEP_FAILED.
 
@@ -197,6 +212,14 @@ async def plan_question(
         payload["violations"] = violations
         plan, alts, second, raw = await ask()
         remaining = find_violations(plan, t)
+        # v2: a plan that is sound apart from its critical flags is not worth failing a run over.
+        if t.quality_v2 and remaining and all("critical slots" in v for v in remaining):
+            promoted = promote_critical(plan)
+            if notes is not None:
+                notes.append(
+                    "The planner marked too few slots critical; code marked: " + ", ".join(promoted)
+                )
+            remaining = find_violations(plan, t)
         if remaining:
             raise GatewayError(
                 FailureType.STEP_FAILED,
@@ -226,9 +249,12 @@ async def run_plan(
         ),
     )
     alt_queries: dict[str, str] = {}
+    notes: list[str] = []
     plan, metrics = await plan_question(
-        gateway, question, scope, budget, gateway.settings.thresholds, alt_queries
+        gateway, question, scope, budget, gateway.settings.thresholds, alt_queries, notes
     )
+    for note in notes:
+        emitter.emit(EventType.PHASE_ENTERED, PhaseEnteredPayload(phase=Phase.PLAN, reason=note))
     repo.insert_plan(conn, run_id, plan, alt_queries)
     emitter.emit(EventType.PLAN_CREATED, PlanCreatedPayload(plan=plan), metrics=metrics)
     return plan

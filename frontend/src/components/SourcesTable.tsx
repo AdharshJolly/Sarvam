@@ -1,3 +1,4 @@
+import { failReasonText } from "../lib/labels";
 import type { Source } from "@contracts/types";
 import { useMemo, useState } from "react";
 import { ageBucket, domainOf, safeHref } from "../lib/format";
@@ -120,7 +121,11 @@ export function SourcesTable({
               </td>
               <td className="p-2">
                 <StateChip spec={sourceStatusChip(s.status ?? "found")} />
-                {s.fail_reason ? <div className="text-sm text-bad-fg">{s.fail_reason}</div> : null}
+                {s.fail_reason ? (
+                  <div className={`text-sm ${s.fail_reason === "provider_text_fallback" ? "text-text-muted" : "text-bad-fg"}`}>
+                    {failReasonText(s.fail_reason)}
+                  </div>
+                ) : null}
               </td>
               <td className="p-2">
                 <Badge>{ageBucket(s.published_at, now)}</Badge>
