@@ -134,7 +134,7 @@ class CorpusSearch(FakeSearch):
         self.challenge_hits = challenge_hits or []
         self.slot_heads = slot_heads or {}
 
-    async def search(self, query: str, *, max_results: int = 8) -> list[SearchHit]:
+    async def search(self, query: str, *, max_results: int = 8, **options) -> list[SearchHit]:
         self.calls.append(query)
         if query in self.slot_of_query:
             return list(self.hits_by_slot.get(self.slot_of_query[query], []))

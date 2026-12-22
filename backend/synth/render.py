@@ -189,7 +189,7 @@ def render_markdown(
                 if ch.would_change_if
                 else ""
             )
-            lines.append(f"- Attack ({outcome}): {_sentence(ch.attack)}.{change}")
+            lines.append(f"- Attack ({outcome}): {_sentence(ch.attack).rstrip('.')}.{change}")
     else:
         lines.append("- No challenge was completed, so this run did not test its own conclusion.")
     lines.append("")

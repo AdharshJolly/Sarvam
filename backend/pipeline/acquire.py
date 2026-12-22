@@ -59,6 +59,10 @@ def _round_sources(conn: sqlite3.Connection, run_id: str, round: int) -> list[So
 def _allowance(gateway: ToolGateway, settings: Settings, round: int) -> tuple[int | None, int]:
     """(fetches round 0 may use, fetches held back), or (None, 0) when nothing is held back."""
     budget = gateway.budget
+    if round != 0 and settings.thresholds.trusted_sources:
+        # CL-33: a follow-up round reads what the budget still pays for. Asking for one page more
+        # used to end the run before the pages it had read were used.
+        return max(0, budget.max_fetches - gateway.usage().fetches), 0
     share = settings.thresholds.followup_fetch_reserve
     if round != 0 or budget.max_followup_rounds == 0 or share <= 0:
         return None, 0

@@ -140,7 +140,7 @@ class Settings(BaseModel):
 
     # CL-27: room for follow-up research. Set here, not on Budget: the planner prompt embeds
     # Budget's schema, so changing its defaults would invalidate every recording.
-    budget: Budget = Field(default_factory=lambda: Budget(max_searches=36, max_fetches=60))
+    budget: Budget = Field(default_factory=lambda: Budget(max_searches=36, max_fetches=80))
     thresholds: Thresholds = Field(default_factory=Thresholds)
     ssrf: SSRFPolicy = Field(default_factory=SSRFPolicy)
 

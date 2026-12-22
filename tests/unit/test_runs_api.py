@@ -44,7 +44,7 @@ def test_create_run_applies_scope_mode_and_budget_override(client):
     body = r.json()
     assert r.status_code == 201
     assert body["mode"] == "REPLAY" and body["scope"]["geography"] == "IN"
-    assert body["budget"]["max_searches"] == 5 and body["budget"]["max_fetches"] == 60
+    assert body["budget"]["max_searches"] == 5 and body["budget"]["max_fetches"] == 80
 
 
 def test_run_ids_are_unique(client):

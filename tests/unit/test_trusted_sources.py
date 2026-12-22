@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,13 +18,16 @@ from backend.intel.place import place_of
 from backend.intel.stop import StopCell, final_decision
 from backend.pipeline import trust
 from backend.pipeline.discover import _Found, _rank_trusted, classify
+from backend.synth.report_verify import certainty_for
 from backend.synth.writer import fill_open_questions
 from contracts.config import Settings, Thresholds
 from contracts.llm import ReportDraftV2
 from contracts.models import (
     Budget,
+    CertaintyLabel,
     Challenge,
     ChallengeOutcome,
+    ClaimStatus,
     CoverageState,
     FailureType,
     Mode,
@@ -106,11 +110,9 @@ def test_ranking_prefers_relevant_newspapers_and_limits_unknown_sites():
         found("https://thehindu.com/rental", "scooter rental demand"),
         found("https://reuters.com/other", "cricket results"),
     ]
-    hosts = [c[4] for c in _rank_trusted(rows, lambda c: False, {})]
+    hosts = [c[4] for c in _rank_trusted(rows, None, {})]
     assert hosts == ["thehindu.com", "vendor.example", "reuters.com", "vendor.example"]
-    assert "vendor.example" not in [
-        c[4] for c in _rank_trusted(rows, lambda c: False, {"vendor.example": 2})
-    ]
+    assert "vendor.example" not in [c[4] for c in _rank_trusted(rows, None, {"vendor.example": 2})]
 
 
 def test_trusted_search_covers_official_sites_of_the_place():
@@ -208,3 +210,50 @@ def test_the_whole_pipeline_runs_with_trusted_sources_on(tmp_path, refused):
     assert summary["run"]["status"] == "completed"
     assert limited and state["claims"]
     assert any(e["type"] == "report.verified" for e in events)
+
+
+def test_a_page_about_another_state_is_not_as_close_as_one_about_the_city():
+    place = place_of(QUESTION, Scope())
+    assert place.closeness("https://a.gov.in/x", "Karnataka EV policy") == 1.0
+    assert place.closeness("https://transport.telangana.gov.in/x", "EV rules") == 0.4
+    assert place.closeness("https://a.com/x", "scooters in Paris") == 0.0
+
+
+def test_the_last_seat_goes_to_a_company_page_when_newspapers_fill_the_rest():
+    text = "scooter rental demand bengaluru"
+    papers = ["thehindu.com", "livemint.com", "reuters.com", "bbc.com"]
+    rows = [found(f"https://{h}/a", text) for h in papers]
+    rows.append(found("https://rentals.example/prices", text))
+    ranked = [c[4] for c in _rank_trusted(rows, None, {}, 4)]
+    assert ranked[3] == "rentals.example" and set(ranked[:3]) < set(papers)
+
+
+def test_a_finding_that_only_blogs_state_is_limited_evidence_even_in_a_green_slot():
+    c = SimpleNamespace(id="C1", slot_id="D1S1", status=ClaimStatus.SUPPORTED)
+    green = {"D1S1": CoverageState.GREEN}
+    assert certainty_for([c], green, set()) is CertaintyLabel.SUPPORTED
+    assert certainty_for([c], green, {"C1"}) is CertaintyLabel.SINGLE_ORIGIN
+
+
+@pytest.mark.parametrize("max_fetches", [13, 14, 15])
+def test_a_follow_up_round_uses_the_pages_it_could_afford(tmp_path, max_fetches):
+    """The third live run read 19 of 20 follow-up pages, then discarded them all because the page
+    budget ran out (CL-33). What was read must be judged and the challenges settled."""
+    deps = corpus_deps(withhold=frozenset({"F08", "F10"}), challenge_pages=frozenset({"F08"}))
+    settings = Settings(
+        env="test", db_path=tmp_path / "t.db", artifact_dir=tmp_path / "art",
+        llm_model_fast="f", llm_model_strong="s",
+        thresholds=Thresholds(
+            trusted_sources=True, sources_per_task=8, followup_fetch_reserve=0
+        ),
+    )  # fmt: skip
+    with TestClient(create_app(settings, runner=runner_for(deps))) as client:
+        budget = {"max_searches": 60, "max_fetches": max_fetches}
+        rid = client.post("/api/runs", json={"question": QUESTION, "budget": budget}).json()["id"]
+        status = wait_for_status(client, rid)["run"]["status"]
+        events = read_events(client, rid)
+    assert status == "completed", events[-1]["payload"]
+    phases = [e["payload"]["phase"] for e in events
+              if e["type"] == "phase.entered" and e["round"] == 1]  # fmt: skip
+    assert {"ACQUIRE", "CLAIMS", "VERIFY"} <= set(phases)
+    assert any(e["type"] == "challenge.outcome" for e in events)

@@ -134,6 +134,19 @@ def clean_draft(
     return draft.model_copy(update=update), dropped
 
 
+def weak_claim_ids(conn: sqlite3.Connection, claims: list[Claim]) -> set[str]:
+    """Claims whose source cannot vouch for them (CL-32): a blog, a vendor, a report shop."""
+    out: set[str] = set()
+    for c in claims:
+        psg = repo.get_passage(conn, c.passage_id)
+        src = repo.get_source(conn, psg.source_id) if psg else None
+        if src is None or not trust.carries_weight(
+            src.source_type.value, src.authority_tier, src.domain, c.text
+        ):
+            out.add(c.id)
+    return out
+
+
 def _challenge_rows(conn: sqlite3.Connection, run_id: str) -> list[dict]:
     return [
         {"attack": c.attack, "outcome": c.outcome.value if c.outcome else "not completed"}
@@ -168,14 +181,10 @@ async def write_draft(
         return WriterResult(ReportDraft(decision_summary=NO_CLAIMS_SUMMARY), [], None)
     dim_name = {d.id: d.name for d in dims}
     tiers: dict[str, int] = {}
-    strong: dict[str, bool] = {}
     for c in claims:
         psg = repo.get_passage(conn, c.passage_id)
         src: Source | None = repo.get_source(conn, psg.source_id) if psg else None
         tiers[c.id] = src.authority_tier if src else 3
-        strong[c.id] = src is not None and trust.carries_weight(
-            src.source_type.value, src.authority_tier, src.domain, c.text
-        )
     payload = {
         "question": run.question,
         "scope": run.scope.model_dump(),
@@ -199,8 +208,9 @@ async def write_draft(
         prompt, schema = "writer.v2", ReportDraftV2
         if trusted:
             prompt = "writer.v3"
+            weak = weak_claim_ids(conn, claims)
             for row in payload["claims"]:
-                row["evidence"] = "strong" if strong[row["id"]] else "weak"
+                row["evidence"] = "weak" if row["id"] in weak else "strong"
             payload["challenges"] = _challenge_rows(conn, run.id)
         payload["claims"] = merge_duplicates(payload["claims"])
         payload["gaps"] = _gaps(conn, run.id, why=trusted)

@@ -110,9 +110,13 @@ def unsupported_numbers(sentence: str, supporting: Iterable[Claim], allowed: set
     return numbers_in(sentence) - have
 
 
-def certainty_for(cited: list[Claim], slot_state: dict[str, CoverageState]) -> CertaintyLabel:
+def certainty_for(
+    cited: list[Claim], slot_state: dict[str, CoverageState], weak: frozenset[str] | set[str]
+) -> CertaintyLabel:
     if any(c.status is ClaimStatus.CONTESTED for c in cited):
         return CertaintyLabel.CONTESTED
+    if all(c.id in weak for c in cited):
+        return CertaintyLabel.SINGLE_ORIGIN  # a well-supported point can still hold a weak finding
     if all(slot_state.get(c.slot_id) is CoverageState.GREEN for c in cited):
         return CertaintyLabel.SUPPORTED
     return CertaintyLabel.SINGLE_ORIGIN
@@ -124,6 +128,7 @@ def verify_report(
     dimensions: list[Dimension],
     slot_state: dict[str, CoverageState],
     allowed: set[str],
+    weak_claims: frozenset[str] | set[str] = frozenset(),
 ) -> VerifiedReport:
     """Check the writer's draft against the eligible claims. Never raises on a bad sentence."""
     by_id = {c.id: c for c in claims}
@@ -165,7 +170,9 @@ def verify_report(
             if unsupported_numbers(text, cited, allowed):
                 dropped.append(text)  # a number the cited claims do not state
                 continue
-            findings.append(VerifiedFinding(text, tuple(ids), certainty_for(cited, slot_state)))
+            findings.append(
+                VerifiedFinding(text, tuple(ids), certainty_for(cited, slot_state, weak_claims))
+            )
         if findings:
             sections.append(
                 VerifiedSection(

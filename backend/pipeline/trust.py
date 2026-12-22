@@ -21,7 +21,8 @@ WORLD_NEWS = (
 )  # fmt: skip
 INDIA_NEWS = (
     "thehindu.com", "thehindubusinessline.com", "indianexpress.com", "newindianexpress.com",
-    "deccanherald.com", "hindustantimes.com", "timesofindia.indiatimes.com", "livemint.com",
+    "deccanherald.com", "hindustantimes.com", "timesofindia.indiatimes.com", "timesofindia.com",
+    "livemint.com",
     "economictimes.indiatimes.com", "business-standard.com", "financialexpress.com",
     "moneycontrol.com", "cnbctv18.com", "ndtv.com", "ndtvprofit.com", "forbesindia.com",
     "businesstoday.in", "outlookbusiness.com", "fortuneindia.com", "thehansindia.com",

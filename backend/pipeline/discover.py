@@ -447,27 +447,38 @@ def _rank_v2(candidates: list[tuple], local) -> list[tuple]:
 MAX_WEAK_PAGES_PER_SITE = 2
 
 
-def _rank_trusted(candidates: list[tuple], local, stored: dict[str, int]) -> list[tuple]:
+def _rank_trusted(
+    candidates: list[tuple], place: Place | None, stored: dict[str, int], seats: int = 4
+) -> list[tuple]:
     """CL-32 order: relevance, authority and place add up, so a relevant newspaper or government
     page beats a slightly better-matching vendor blog, and an off-topic one does not. Report mills
     and social pages go last. One site supplies one page per task while others are available, and an
-    unknown site at most two pages per run (`stored` counts what the run already has)."""
+    unknown site at most two pages per run (`stored` counts what the run already has). When
+    reputable pages would fill every seat, the last one goes to a closely matching open-web page:
+    prices and terms are often stated only by the companies themselves."""
+
+    def match_of(c: tuple) -> float:
+        hit = c[5].hit  # title and snippet only: any long page shares words with any query
+        return relevance(SearchHit(hit.url, hit.title, hit.snippet), c[5].query)
+
+    def is_weak(c: tuple) -> bool:
+        return (
+            is_aggregator(c[2])
+            or _host_in(c[4], REPORT_MILLS)
+            or _host_in(c[4], SOCIAL_DOMAINS)
+            or trust.is_mill(c[4])
+        )
 
     def score(c: tuple) -> float:
-        tier, _, url, _, host, item = c
-        match = relevance(item.hit, item.query)
-        weak = (
-            is_aggregator(url)
-            or _host_in(host, REPORT_MILLS)
-            or _host_in(host, SOCIAL_DOMAINS)
-            or trust.is_mill(host)
-        )
+        tier, _, url, _, _, item = c
+        match = match_of(c)
+        near = place.closeness(url, f"{item.hit.title} {item.hit.snippet}") if place else 0.0
         return (
             match
             + (0.35 if tier <= 2 else 0.0)
-            + (0.25 if local(c) else 0.0)
+            + 0.25 * near
             - (0.5 if match < 0.35 else 0.0)
-            - (1.0 if weak else 0.0)
+            - (1.0 if is_weak(c) else 0.0)
         )
 
     first: list[tuple] = []
@@ -481,7 +492,19 @@ def _rank_trusted(candidates: list[tuple], local, stored: dict[str, int]) -> lis
         (repeat if host in here else first).append(c)
         here.add(host)
         seen[host] = seen.get(host, 0) + 1
-    return first + repeat
+    ranked = first + repeat
+    if len(ranked) > seats > 1 and all(c[0] <= 2 for c in ranked[:seats]):
+        i = next(
+            (
+                i
+                for i, c in enumerate(ranked)
+                if i >= seats and c[0] > 2 and not is_weak(c) and match_of(c) >= 0.6
+            ),
+            None,
+        )
+        if i is not None:
+            ranked.insert(seats - 1, ranked.pop(i))
+    return ranked
 
 
 def _store_sources(
@@ -523,7 +546,7 @@ def _store_sources(
         stored: dict[str, int] = {}
         for s in repo.list_sources(conn, run_id):
             stored[s.domain] = stored.get(s.domain, 0) + 1
-        candidates = _rank_trusted(candidates, local, stored)
+        candidates = _rank_trusted(candidates, place, stored, settings.thresholds.sources_per_task)
         candidates = candidates[: settings.thresholds.sources_per_task]
     elif v2:
         candidates = _rank_v2(candidates, local)[: settings.thresholds.sources_per_task]

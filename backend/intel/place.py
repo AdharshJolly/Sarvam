@@ -54,6 +54,15 @@ class Place:
         host = (urlsplit(url).hostname or "").lower()
         return _INDIA in self.terms and host.endswith(".in")
 
+    def closeness(self, url: str, text: str) -> float:
+        """1 when the hit mentions the place itself (or its state), 0.4 when only its country, 0.0
+        when it mentions neither (CL-33). An Indian page about Telangana is only 0.4 for Bengaluru.
+        """
+        words = set(_WORD.findall(f"{url} {text}".lower()))
+        if words & (self.terms - {_INDIA} or self.terms):
+            return 1.0
+        return 0.4 if self.is_local(url, text) else 0.0
+
 
 def place_of(question: str, scope: Scope) -> Place:
     if scope.geography and scope.geography.strip():

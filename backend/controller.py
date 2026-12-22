@@ -50,7 +50,7 @@ from backend.store.db import connect
 from backend.store.emit import Emitter
 from backend.synth.render import render_markdown, verify_citations
 from backend.synth.report_verify import allowed_numbers, verify_report
-from backend.synth.writer import eligible_claims, write_draft
+from backend.synth.writer import eligible_claims, weak_claim_ids, write_draft
 from contracts.config import Settings
 from contracts.events import (
     BudgetWarningPayload,
@@ -233,6 +233,7 @@ async def synthesize(
         repo.list_dimensions(conn, run.id),
         coverage_states(conn, run.id, latest_round(conn, run.id)),
         allowed_numbers(run),
+        weak_claims=weak_claim_ids(conn, claims) if settings.thresholds.trusted_sources else set(),
     )
     dropped = [*result.dropped, *verified.dropped]
     markdown = render_markdown(
@@ -355,7 +356,8 @@ async def run_research(
             # v2 spends one query per follow-up task, so twice as many gaps get a second look.
             per_task = 1 if v2 else settings.thresholds.queries_per_task
             capacity = (run.budget.max_searches - gateway.usage().searches) // per_task
-            if capacity < 1:
+            pages_left = run.budget.max_fetches - gateway.usage().fetches
+            if capacity < 1 or (settings.thresholds.trusted_sources and pages_left < 1):
                 return TerminationReason.BUDGET
             try:
                 attacks = await run_challenge(
