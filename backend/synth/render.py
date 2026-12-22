@@ -56,7 +56,10 @@ def render_markdown(
     dims = {d.id: d for d in repo.list_dimensions(conn, run.id)}
     slots = {s.id: s for s in repo.list_slots(conn, run.id)}
     by_id = {c.id: c for c in claims}
-    lines: list[str] = [f"# {_sentence(run.question)}", "", "## Decision summary", ""]
+    lines: list[str] = [f"# {_sentence(run.question)}", ""]
+    if report.bottom_line:
+        lines += ["## Bottom line", "", _sentence(report.bottom_line), ""]
+    lines += ["## Decision summary", ""]
     lines += [_sentence(report.decision_summary) or "No summary was produced.", ""]
     verdict = entry("final_state", decision.state.value)
     stop_why = entry("termination_reason", decision.termination_reason.value)
@@ -135,6 +138,11 @@ def render_markdown(
         lines.append("")
 
     conflicts = repo.list_conflicts(conn, run.id)
+    if report.open_questions:
+        lines += ["## Find out before deciding", ""]
+        lines += [f"- {_sentence(q)}" for q in report.open_questions]
+        lines.append("")
+
     lines += ["## Conflicts and unresolved items", ""]
     listed = False
     for x in conflicts:

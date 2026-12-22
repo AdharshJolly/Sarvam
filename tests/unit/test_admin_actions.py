@@ -67,7 +67,7 @@ def world(client):
 
 def test_schema_v4_columns_and_tables(tmp_path):
     conn = init_db(tmp_path / "x.db")
-    assert SCHEMA_VERSION == 4
+    assert SCHEMA_VERSION == 5
     ucols = {c[1] for c in conn.execute("PRAGMA table_info(users)")}
     assert {"disabled", "quota_usd"} <= ucols
     assert "hidden" in {c[1] for c in conn.execute("PRAGMA table_info(runs)")}
@@ -317,7 +317,7 @@ def test_hide_and_unhide_run(client, world):
 def test_settings_default_budget_roundtrip_and_applies_to_new_runs(client, world):
     _, ah, _, alh = world
     base = client.get("/api/admin/settings", headers=ah).json()
-    assert base["customized"] is False and base["default_budget"]["max_searches"] == 24
+    assert base["customized"] is False and base["default_budget"]["max_searches"] == 36
     new = {**base["default_budget"], "max_searches": 7, "max_cost_usd": 1.5}
     r = client.put("/api/admin/settings", json={"default_budget": new}, headers=ah)
     assert r.status_code == 200 and r.json()["customized"] is True
@@ -334,7 +334,7 @@ def test_settings_default_budget_roundtrip_and_applies_to_new_runs(client, world
     assert over["budget"]["max_searches"] == 3 and over["budget"]["max_cost_usd"] == 1.5
     reset = client.delete("/api/admin/settings", headers=ah)
     assert (
-        reset.json()["customized"] is False and reset.json()["default_budget"]["max_searches"] == 24
+        reset.json()["customized"] is False and reset.json()["default_budget"]["max_searches"] == 36
     )
 
 

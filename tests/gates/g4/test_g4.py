@@ -171,3 +171,14 @@ def test_g4_a_user_stop_ends_in_a_decision_and_a_report(tmp_path):
     run = repo.get_run(conn, "R1")
     assert run.termination_reason.value == "user_stopped" and run.stop_state is not None
     assert repo.build_report_view(conn, "R1") is not None
+
+
+def test_g4_the_replayed_report_carries_the_recorded_narrative(replayed):
+    """A changed writer prompt misses the recording and falls back to a bare claim list."""
+    markdown = repo.build_report_view(replayed, "R1").markdown
+    assert "replay miss" not in markdown and "Narrative writer unavailable" not in markdown
+
+
+def test_g4_the_replay_asks_for_nothing_that_was_not_recorded(replayed):
+    payloads = replayed.execute("SELECT payload_json FROM events WHERE run_id='R1'").fetchall()
+    assert not [p for (p,) in payloads if "replay miss" in p]

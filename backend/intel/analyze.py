@@ -491,6 +491,7 @@ def create_gap_tasks(
     limit: int | None = None,
     focused: bool = False,
     question: str = "",
+    include_red: bool = False,
 ) -> list[Task]:
     """Store one follow-up task per critical slot that is not GREEN (FR-14). The tasks are
     `pending`, kind `gap`, in `round`; DISCOVER picks them up like any other task. With `limit`
@@ -515,12 +516,15 @@ def create_gap_tasks(
             scope,
             seeds=seeds,
             place_names=place_of(question, scope).names,
+            include_red=include_red,
         )
     else:
-        made = generate_gap_tasks(slots, attributes, cells, queries, scope)
+        made = generate_gap_tasks(slots, attributes, cells, queries, scope, include_red=include_red)
     if limit is not None:
         red = {c.slot_id for c in cells if c.state.value == "RED"}
-        made = sorted(made, key=lambda g: g.slot_id not in red)[: max(limit, 0)]
+        critical = {s.id for s in slots if s.critical}
+        made = sorted(made, key=lambda g: (g.slot_id not in critical, g.slot_id not in red))
+        made = made[: max(limit, 0)]
     return [
         repo.insert_task(conn, run_id, slot_id=g.slot_id, query=g.query, kind="gap", round=round)
         for g in made

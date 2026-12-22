@@ -177,7 +177,7 @@ def test_wrap_up_scores_coverage_from_the_evidence_in_hand_without_any_llm_call(
     cov = [e for e in events if e.type is EventType.COVERAGE_UPDATED]
     assert len(cov) == 1 and {c["state"] for c in cov[0].payload["cells"]} == {"RED"}
     assert all(c["reason"].startswith("No supporting evidence") for c in cov[0].payload["cells"])
-    assert [c["prompt_id"] for c in deps.llm.calls] == ["planner.v1"]  # nothing after the plan
+    assert [c["prompt_id"] for c in deps.llm.calls] == ["planner.v2"]  # nothing after the plan
 
 
 def test_a_provider_outage_in_the_verifier_wraps_up_and_cites_nothing_unjudged(tmp_path):

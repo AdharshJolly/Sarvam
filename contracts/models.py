@@ -211,6 +211,7 @@ class Task(Contract):
     run_id: str
     slot_id: str
     query_text: str
+    alt_query: str | None = None  # CL-27: the planner's second, differently aimed search
     kind: TaskKind = TaskKind.INITIAL
     round: int = 0
     status: str = "pending"

@@ -10,7 +10,7 @@ understandable without knowing what RED, AMBER, `SUFFICIENT_WITH_CAVEATS` or "si
 | --- | --- |
 | Where does the wording live? | One glossary, `contracts/glossary.py`, generated to `contracts/generated/glossary.ts` by `make contracts`. The UI and the report renderer both read it, so they cannot drift. |
 | How does the report get the wording? | Deterministic. Code renders the headline, the stop reason, a "How to read this report" block and plain labels from the glossary. The writer LLM still writes only the findings (rule 8). |
-| Headline wording | `SUFFICIENT` = "Answer is solid", `SUFFICIENT_WITH_CAVEATS` = "Answer is solid, with caveats", `INSUFFICIENT` = "Not enough to answer yet". |
+| Headline wording | `SUFFICIENT` = "Answer is solid", `SUFFICIENT_WITH_CAVEATS` = "Enough to answer, with gaps", `INSUFFICIENT` = "Not enough to answer yet". |
 | Coverage wording | `GREEN` = "Well supported", `AMBER` = "Partly supported", `RED` = "Not enough evidence". |
 
 Enum values, stored data, events and `schema.sql` do not change. Only what people read changes.

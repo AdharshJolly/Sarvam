@@ -340,7 +340,7 @@ function buildReport(runId: string, variant: Variant): ReportView {
     "## Verdict",
     insufficient
       ? "**Not enough to answer yet.** Running costs cannot be established from independent sources. {{certainty:single-origin}}"
-      : "**Answer is solid, with caveats.** Demand and regulation look workable, but competitor pricing contains one unresolved conflict. {{certainty:contested}}",
+      : "**Enough to answer, with gaps.** Demand and regulation look workable, but competitor pricing contains one unresolved conflict. {{certainty:contested}}",
     "",
     "## Findings",
     "### Market size",

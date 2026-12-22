@@ -121,6 +121,7 @@ def apply_replay_profile(settings: Settings, run: Run) -> tuple[Settings, Run]:
             "rank_by_place": knobs.get("rank_by_place", False),
             "focused_queries": knobs.get("focused_queries", False),
             "cross_slot_min_overlap": knobs.get("cross_slot_min_overlap", 0),
+            "quality_v2": knobs.get("quality_v2", False),
         }
     )
     settings = settings.model_copy(
@@ -216,7 +217,9 @@ async def synthesize(
         round=round,
     )
     claims = eligible_claims(conn, run.id)
-    result = await write_draft(gateway, conn, run, claims, wrap_up_note=note)
+    result = await write_draft(
+        gateway, conn, run, claims, wrap_up_note=note, v2=settings.thresholds.quality_v2
+    )
     verified = verify_report(
         result.draft,
         claims,
@@ -334,7 +337,9 @@ async def run_research(
         async def followup_round(round: int) -> TerminationReason | None:
             # The search budget pays for whole tasks: what it cannot pay for is not planned, and
             # a round it cannot pay for at all is a budget stop (the challenge is then incomplete).
-            per_task = settings.thresholds.queries_per_task
+            v2 = settings.thresholds.quality_v2
+            # v2 spends one query per follow-up task, so twice as many gaps get a second look.
+            per_task = 1 if v2 else settings.thresholds.queries_per_task
             capacity = (run.budget.max_searches - gateway.usage().searches) // per_task
             if capacity < 1:
                 return TerminationReason.BUDGET
@@ -360,6 +365,7 @@ async def run_research(
                 round=round,
                 limit=capacity - len(attacks),
                 focused=settings.thresholds.focused_queries,
+                include_red=v2,
                 question=run.question,
             )
             em.emit(

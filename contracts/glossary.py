@@ -69,7 +69,7 @@ GLOSSARY: dict[str, dict[str, GlossaryEntry]] = {
             "The evidence gathered is enough to answer the question.",
         ),
         FinalState.SUFFICIENT_WITH_CAVEATS.value: _e(
-            "Answer is solid, with caveats",
+            "Enough to answer, with gaps",
             "The evidence is enough to answer, with the caveats listed alongside.",
             "Read the caveats before acting on the answer.",
         ),

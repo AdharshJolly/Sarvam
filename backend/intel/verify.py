@@ -18,6 +18,7 @@ from typing import Any
 from backend.gateway import BudgetExceeded, CallMetrics, GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.llm import LLMRole
+from backend.intel.place import place_of
 from backend.store import repo
 from backend.store.emit import Emitter
 from contracts.events import (
@@ -26,8 +27,8 @@ from contracts.events import (
     EventType,
     PhaseEnteredPayload,
 )
-from contracts.llm import VerdictBatch, VerdictOut
-from contracts.models import Claim, FailureType, Passage, Phase
+from contracts.llm import VerdictBatch, VerdictBatchV2, VerdictOut, VerdictOutV2
+from contracts.models import Claim, FailureType, Passage, Phase, Verdict
 
 BATCH_SIZE = 5  # batch about 5 pairs per call
 MAX_CALLS_PER_BATCH = 2  # the call itself, plus one for pairs the model skipped
@@ -76,6 +77,29 @@ def accept(pairs: list[Pair], batch: VerdictBatch) -> dict[tuple[str, str], Verd
     return out
 
 
+def build_payload_v2(
+    pairs: list[Pair], question: str, place: str, needed: dict[str, str]
+) -> dict[str, Any]:
+    """v2 (CL-27): the judge also sees what the claim is for, so it can rate relevance."""
+    base = build_payload(pairs)
+    for row, pair in zip(base["pairs"], pairs, strict=True):
+        row["needed"] = needed.get(pair.claim.slot_id, "")
+    return {"question": question, "place": place, **base}
+
+
+def apply_relevance(v: VerdictOutV2) -> tuple[Verdict, str]:
+    """The stored verdict and rationale. Code, not the model, turns relevance into a status:
+    an off-topic claim is no evidence at all; a background claim can never be more than partial."""
+    why = v.rationale.strip()
+    if v.verdict in (Verdict.CONTRADICTS, Verdict.IRRELEVANT):
+        return v.verdict, why
+    if v.relevance == "off_topic":
+        return Verdict.IRRELEVANT, f"Off topic for this question. {why}".strip()
+    if v.relevance == "background" and v.verdict is Verdict.SUPPORTS:
+        return Verdict.PARTIAL, f"Background only, not about this case. {why}".strip()
+    return v.verdict, why
+
+
 def _pairs(conn: sqlite3.Connection, claims: list[Claim]) -> list[Pair]:
     out: list[Pair] = []
     for claim in claims:
@@ -111,17 +135,24 @@ async def run_verify(
     batches = [todo[i : i + size] for i in range(0, len(todo), size)]
     stored = 0
     fatal: GatewayError | None = None
+    v2 = settings.thresholds.quality_v2 if hasattr(settings, "thresholds") else False
+    question = place = ""
+    needed: dict[str, str] = {}
+    if v2 and (run := repo.get_run(conn, run_id)) is not None:
+        question = run.question
+        place = " ".join(place_of(run.question, run.scope).names)
+        needed = {s.id: f"{s.name}: {s.description}" for s in repo.list_slots(conn, run_id)}
 
     def store(pair: Pair, verdict: VerdictOut, metrics: CallMetrics | None) -> None:
         nonlocal stored
-        repo.record_verdict(conn, pair.claim.id, verdict.verdict, verdict.rationale.strip())
+        if isinstance(verdict, VerdictOutV2):
+            label, rationale = apply_relevance(verdict)
+        else:
+            label, rationale = verdict.verdict, verdict.rationale.strip()
+        repo.record_verdict(conn, pair.claim.id, label, rationale)
         em.emit(
             EventType.CLAIM_VERIFIED,
-            ClaimVerifiedPayload(
-                claim_id=pair.claim.id,
-                verdict=verdict.verdict,
-                rationale=verdict.rationale.strip(),
-            ),
+            ClaimVerifiedPayload(claim_id=pair.claim.id, verdict=label, rationale=rationale),
             round=round,
             metrics=metrics,
         )
@@ -136,9 +167,17 @@ async def run_verify(
         judged: list[tuple[Pair, VerdictOut, CallMetrics | None]] = []
         for _ in range(MAX_CALLS_PER_BATCH):
             try:
-                res = await gateway.llm(
-                    LLMRole.VERIFIER, "verifier.v1", VerdictBatch, build_payload(pending)
-                )
+                if v2:
+                    res = await gateway.llm(
+                        LLMRole.VERIFIER,
+                        "verifier.v2",
+                        VerdictBatchV2,
+                        build_payload_v2(pending, question, place, needed),
+                    )
+                else:
+                    res = await gateway.llm(
+                        LLMRole.VERIFIER, "verifier.v1", VerdictBatch, build_payload(pending)
+                    )
             except BudgetExceeded as exc:
                 return judged, exc
             except GatewayError as exc:

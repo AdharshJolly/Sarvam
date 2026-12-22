@@ -347,7 +347,7 @@ describe("stop card (the verdict)", () => {
   test("the final state is a headline in words, with an icon, announced politely", () => {
     const heads = {
       SUFFICIENT: "Answer is solid",
-      SUFFICIENT_WITH_CAVEATS: "Answer is solid, with caveats",
+      SUFFICIENT_WITH_CAVEATS: "Enough to answer, with gaps",
       INSUFFICIENT: "Not enough to answer yet",
     } as const;
     for (const [state, text] of Object.entries(heads)) {

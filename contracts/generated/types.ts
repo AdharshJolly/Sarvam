@@ -348,6 +348,7 @@ export type Id21 = string
 export type RunId12 = string
 export type SlotId4 = string
 export type QueryText = string
+export type AltQuery = (string | null)
 export type TaskKind = ("initial" | "gap" | "challenge")
 export type Round8 = number
 export type Status1 = string
@@ -1281,6 +1282,7 @@ id: Id21
 run_id: RunId12
 slot_id: SlotId4
 query_text: QueryText
+alt_query?: AltQuery
 kind?: TaskKind
 round?: Round8
 status?: Status1

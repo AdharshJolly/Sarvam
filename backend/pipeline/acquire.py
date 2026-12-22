@@ -174,6 +174,15 @@ async def run_acquire(
             exc = result
             if exc.failure is FailureType.SOURCE_EMPTY and use_provider_text(source, None):
                 return
+            # v2 (CL-27): a refused or failed fetch still leaves the search provider's copy of the
+            # page. A URL the SSRF guard rejected is never used.
+            if (
+                settings.thresholds.quality_v2
+                and exc.failure is FailureType.SOURCE_UNAVAILABLE
+                and exc.message not in ("ssrf_blocked", "dns_failure")
+                and use_provider_text(source, None)
+            ):
+                return
             why = exc.message or exc.failure.value
             if exc.failure not in (FailureType.SOURCE_UNAVAILABLE, FailureType.SOURCE_EMPTY):
                 why = f"{exc.failure.value}: {why}"

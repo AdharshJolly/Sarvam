@@ -22,7 +22,7 @@ def test_create_run_persists_row_and_run_started(client):
     r = client.post("/api/runs", json={"question": "Should we launch X?", "mode": "LIVE"})
     assert r.status_code == 201
     run = Run.model_validate(r.json())  # response honours the Run contract
-    assert run.status == "queued" and run.mode == "LIVE" and run.budget.max_searches == 24
+    assert run.status == "queued" and run.mode == "LIVE" and run.budget.max_searches == 36
     conn = client.app.state.db
     row = conn.execute("SELECT * FROM runs WHERE id=?", (run.id,)).fetchone()
     assert row["question"] == "Should we launch X?" and row["status"] == "queued"
@@ -44,7 +44,7 @@ def test_create_run_applies_scope_mode_and_budget_override(client):
     body = r.json()
     assert r.status_code == 201
     assert body["mode"] == "REPLAY" and body["scope"]["geography"] == "IN"
-    assert body["budget"]["max_searches"] == 5 and body["budget"]["max_fetches"] == 40
+    assert body["budget"]["max_searches"] == 5 and body["budget"]["max_fetches"] == 60
 
 
 def test_run_ids_are_unique(client):

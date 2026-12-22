@@ -3276,6 +3276,18 @@
           "title": "Query Text",
           "type": "string"
         },
+        "alt_query": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alt Query"
+        },
         "kind": {
           "$ref": "#/$defs/TaskKind",
           "default": "initial"

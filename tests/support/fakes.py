@@ -70,6 +70,19 @@ def html_result(url: str, html: str, final_url: str | None = None) -> FetchResul
 Scripted = str | dict | BaseModel | Exception | Callable[[list[dict[str, str]]], str]
 
 
+def _plan_as_v2(text: str) -> str:
+    """A scripted v1 plan in the v2 shape: each slot's tasks become its queries."""
+    try:
+        plan = json.loads(text)
+        for dim in plan["dimensions"]:
+            for slot in dim["slots"]:
+                slot["queries"] = [t["query"] for t in slot.pop("tasks")]
+        plan.pop("budget", None)
+    except (ValueError, KeyError, TypeError):
+        return text  # deliberately broken output stays broken
+    return json.dumps(plan)
+
+
 class FakeLLM:
     """Scripted responses per prompt id (parsed from the system message). Each list is consumed in
     order; the last entry repeats. Records every call."""
@@ -102,11 +115,14 @@ class FakeLLM:
         self.calls.append(
             {"prompt_id": prompt_id, "model": model, "messages": messages, "temp": temperature}
         )
-        items = self.script.get(prompt_id)
+        key = prompt_id
+        if key not in self.script and key.endswith(".v2"):
+            key = key[:-1] + "1"  # a v1 script also answers the v2 prompt (CL-27)
+        items = self.script.get(key)
         if not items:
             raise AssertionError(f"FakeLLM has no script for prompt {prompt_id!r}")
-        i = self._index.get(prompt_id, 0)
-        self._index[prompt_id] = i + 1
+        i = self._index.get(key, 0)
+        self._index[key] = i + 1
         item = items[min(i, len(items) - 1)]
         if isinstance(item, Exception):
             raise item
@@ -118,6 +134,8 @@ class FakeLLM:
             text = json.dumps(item)
         else:
             text = item
+        if prompt_id == "planner.v2" and key == "planner.v1":
+            text = _plan_as_v2(text)
         metrics = CallMetrics(
             "llm", self.provider, model, 5, tokens=self.tokens, cost_usd=self.cost_usd
         )

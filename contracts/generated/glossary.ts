@@ -32,7 +32,7 @@ export const GLOSSARY = {
       "next_step": ""
     },
     "SUFFICIENT_WITH_CAVEATS": {
-      "label": "Answer is solid, with caveats",
+      "label": "Enough to answer, with gaps",
       "meaning": "The evidence is enough to answer, with the caveats listed alongside.",
       "next_step": "Read the caveats before acting on the answer."
     },

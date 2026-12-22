@@ -121,6 +121,9 @@ def final_decision(
         raise ValueError("criteria_met is only valid when the sufficiency criteria hold")
 
     caveats: list[str] = []
+    empty = [c.name for c in cells if not c.critical and c.state is CoverageState.RED]
+    if empty:
+        caveats.append(f"No evidence yet for: {', '.join(empty)}.")
     if not met:
         red = [c.name for c in critical if c.state is CoverageState.RED]
         amber = [c.name for c in critical if c.state is CoverageState.AMBER]

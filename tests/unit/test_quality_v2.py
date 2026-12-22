@@ -1,0 +1,132 @@
+"""Quality pipeline v2 (CL-27): the deterministic rules around the v2 prompts."""
+
+from __future__ import annotations
+
+from backend.gateway.search import SearchHit
+from backend.intel.stop import StopCell, final_decision
+from backend.intel.verify import apply_relevance
+from backend.pipeline.discover import classify, queries_for, relevance
+from backend.pipeline.plan import from_v2, normalise
+from backend.synth.report_verify import VerifiedFinding, merge_findings
+from backend.synth.writer import merge_duplicates
+from contracts.llm import PlanV2, VerdictOutV2
+from contracts.models import (
+    Budget,
+    CertaintyLabel,
+    CoverageState,
+    Scope,
+    SourceType,
+    Task,
+    TerminationReason,
+    Verdict,
+)
+
+
+def verdict(v: str, rel: str) -> VerdictOutV2:
+    return VerdictOutV2(claim_id="C1", passage_id="P1", verdict=v, relevance=rel, rationale="why")
+
+
+def test_an_off_topic_claim_is_no_evidence_however_well_quoted():
+    assert apply_relevance(verdict("supports", "off_topic"))[0] is Verdict.IRRELEVANT
+
+
+def test_background_evidence_can_never_count_as_full_support():
+    assert apply_relevance(verdict("supports", "background"))[0] is Verdict.PARTIAL
+    assert apply_relevance(verdict("partial", "background"))[0] is Verdict.PARTIAL
+
+
+def test_a_contradiction_stays_a_contradiction_whatever_its_relevance():
+    assert apply_relevance(verdict("contradicts", "off_topic"))[0] is Verdict.CONTRADICTS
+
+
+def test_direct_support_is_unchanged():
+    assert apply_relevance(verdict("supports", "direct")) == (Verdict.SUPPORTS, "why")
+
+
+def test_v2_round_zero_searches_the_two_planned_queries():
+    task = Task(id="T1", run_id="R", slot_id="D1S1", query_text="a b", alt_query="c d")
+    assert queries_for(task, None, Scope(), 2, v2=True) == ["a b", "c d"]
+
+
+def test_v2_never_reorders_the_first_query_when_there_is_no_second():
+    task = Task(id="T1", run_id="R", slot_id="D1S1", query_text="fleet size in Pune")
+    second = queries_for(task, None, Scope(), 2, v2=True)[1]
+    assert second.startswith("fleet size in Pune") and second != task.query_text
+
+
+def test_v2_follow_up_tasks_spend_one_search_each():
+    task = Task(id="T9", run_id="R", slot_id="D1S1", query_text="a b", round=1)
+    assert queries_for(task, None, Scope(), 2, v2=True) == ["a b"]
+
+
+def test_an_about_page_is_a_company_source_only_for_a_company_in_the_research():
+    context = "Should we compete with Yulu in Bengaluru? yulu bounce monthly plan"
+    assert classify("https://www.yulu.bike/pricing", context)[:2] == (SourceType.COMPANY_PRIMARY, 1)
+    assert classify("https://atommobility.com/about", context)[:2] == (SourceType.UNKNOWN, 3)
+    # v1 (no context) keeps the old rule, so older recordings replay unchanged
+    assert classify("https://atommobility.com/about")[0] is SourceType.COMPANY_PRIMARY
+
+
+def test_generic_words_never_make_a_domain_a_named_company():
+    context = "electric scooter rental market"
+    assert classify("https://electric.example/about", context)[0] is SourceType.UNKNOWN
+
+
+def test_institutes_read_as_reports_and_video_pages_as_blogs():
+    assert classify("https://theicct.org/x", "q")[:2] == (SourceType.NEWS, 2)
+    assert classify("https://www.youtube.com/watch?v=1", "q")[:2] == (SourceType.BLOG, 3)
+
+
+def test_relevance_is_the_share_of_query_words_in_the_hit():
+    hit = SearchHit(url="https://x.example/yulu", title="Yulu monthly plan", snippet="")
+    assert relevance(hit, "yulu monthly plan price") == 0.75
+    assert relevance(hit, "") == 0.0
+
+
+def _plan_v2() -> PlanV2:
+    slot = {"description": "d", "critical": True, "queries": ["first q", "second q"]}
+    return PlanV2.model_validate(
+        {
+            "dimensions": [
+                {
+                    "id": "x",
+                    "name": "Demand",
+                    "critical": True,
+                    "slots": [
+                        {"id": "a", "name": "One", **slot},
+                        {"id": "b", "name": "Two", **slot, "queries": ["same", "Same"]},
+                    ],
+                }
+            ]
+        }
+    )
+
+
+def test_a_v2_plan_keeps_the_first_query_as_the_task_and_the_second_beside_it():
+    plan, alts = from_v2(_plan_v2(), Budget())
+    stored = normalise(plan, Budget())
+    assert [s.tasks[0].query for s in stored.dimensions[0].slots] == ["first q", "same"]
+    assert alts == {"D1S1": "second q"}  # a repeated query is not a second search
+
+
+def test_duplicate_facts_reach_the_writer_once_with_every_claim_id():
+    rows = [
+        {"id": "C1", "dimension_id": "D1", "text": "Bounce has 1,500 scooters.", "source_tier": 3},
+        {"id": "C2", "dimension_id": "D1", "text": "bounce has 1500 scooters", "source_tier": 2},
+        {"id": "C3", "dimension_id": "D1", "text": "Bounce has 1,500 scooters", "source_tier": 2},
+    ]
+    merged = merge_duplicates(rows)
+    assert [m["id"] for m in merged] == ["C1", "C2"]  # "1500" and "1,500" differ as words
+    assert merged[0]["same_as"] == ["C3"] and merged[0]["source_tier"] == 2
+
+
+def test_identical_findings_become_one_citing_both():
+    a = VerifiedFinding("Vogo has 350 scooters.", ("C13",), CertaintyLabel.SUPPORTED)
+    b = VerifiedFinding("Vogo has 350 scooters", ("C18",), CertaintyLabel.SUPPORTED)
+    assert [f.claim_ids for f in merge_findings([a, b])] == [("C13", "C18")]
+
+
+def test_an_empty_non_critical_slot_is_named_in_the_caveats():
+    cells = [StopCell("D1S1", "Payback", False, CoverageState.RED)]
+    decision = final_decision(cells, 0, [], TerminationReason.BUDGET)
+    assert "No evidence yet for: Payback." in decision.caveats

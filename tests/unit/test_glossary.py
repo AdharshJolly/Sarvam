@@ -24,7 +24,7 @@ def test_headline_labels_are_the_owner_approved_wording():
     final = {k: v.label for k, v in GLOSSARY["final_state"].items()}
     assert final == {
         "SUFFICIENT": "Answer is solid",
-        "SUFFICIENT_WITH_CAVEATS": "Answer is solid, with caveats",
+        "SUFFICIENT_WITH_CAVEATS": "Enough to answer, with gaps",
         "INSUFFICIENT": "Not enough to answer yet",
     }
     cov = {k: v.label for k, v in GLOSSARY["coverage_state"].items()}

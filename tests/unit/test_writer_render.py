@@ -208,7 +208,7 @@ def test_render_strips_typed_markers_escapes_tables_and_reports_unreported_cost(
     assert "Assurance state" not in md and "SUFFICIENT_WITH_CAVEATS" not in md
     assert "Method and run metadata" not in md and "Searches: 3/24" not in md
     # Plain-language layer (B-38): headline, stop reason and reading guide, before the jargon line.
-    assert "**Answer is solid, with caveats.**" in md
+    assert "**Enough to answer, with gaps.**" in md
     assert "Why the research stopped: Follow-up limit reached." in md
     assert "## How to read this report" in md
     assert "### Demand" in md and "No verified claims were found for this dimension." in md

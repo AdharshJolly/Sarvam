@@ -72,13 +72,15 @@ def test_g2_the_verifier_is_a_separate_call_with_its_own_prompt(run):
     by_prompt: dict[str, int] = {}
     for call in deps.llm.calls:
         by_prompt[call["prompt_id"]] = by_prompt.get(call["prompt_id"], 0) + 1
-    assert by_prompt["verifier.v1"] >= 3 and by_prompt["extractor.v1"] >= 1
+    assert by_prompt["verifier.v2"] >= 3 and by_prompt["extractor.v2"] >= 1
     for call in deps.llm.calls:
-        if call["prompt_id"] != "verifier.v1":
+        if call["prompt_id"] != "verifier.v2":
             continue
         head = json.loads(call["messages"][1]["content"].split("\n\n<source")[0])
         assert len(head["pairs"]) <= 5  # batches of about five
-        assert all(set(p) == {"claim_id", "claim_text", "passage_id"} for p in head["pairs"])
+        assert all(
+            set(p) == {"claim_id", "claim_text", "passage_id", "needed"} for p in head["pairs"]
+        )
         assert "slot" not in head and "allowed_attributes" not in head  # nothing of the extractor's
 
 

@@ -117,8 +117,12 @@ def test_two_distinct_deterministic_queries_per_task():
 
 class Env:
     def __init__(self, tmp_path, search, *, budget=None, scope=None):
+        # These tests cover the v1 ranking and query rules (kept for replay); v2 has its own file.
         self.settings = Settings(
-            env="test", db_path=tmp_path / "t.db", artifact_dir=tmp_path / "art"
+            env="test",
+            db_path=tmp_path / "t.db",
+            artifact_dir=tmp_path / "art",
+            thresholds=Thresholds(quality_v2=False),
         )
         self.conn = init_db(self.settings.db_path)
         self.budget = budget or Budget()
@@ -195,7 +199,7 @@ def run_aggregator_task(tmp_path, *, demote: bool) -> list[str]:
     first_task = "electric scooter subscription Demand 1"
     env = Env(tmp_path, FakeSearch(script={first_task: [hit(u) for u in AGGREGATOR_HITS]}))
     env.settings = env.settings.model_copy(
-        update={"thresholds": Thresholds(demote_aggregators=demote)}
+        update={"thresholds": Thresholds(demote_aggregators=demote, quality_v2=False)}
     )
     env.run()
     return [s.domain for s in repo.list_sources(env.conn, "R1")]
@@ -355,7 +359,9 @@ def run_place_task(tmp_path, *, question: str, rank: bool) -> list[str]:
     env = Env(tmp_path, FakeSearch(script={first_task: [hit(u) for u in PLACE_HITS]}, default=[]))
     env.conn.execute("UPDATE runs SET question = ? WHERE id = 'R1'", (question,))
     env.conn.commit()
-    env.settings = env.settings.model_copy(update={"thresholds": Thresholds(rank_by_place=rank)})
+    env.settings = env.settings.model_copy(
+        update={"thresholds": Thresholds(rank_by_place=rank, quality_v2=False)}
+    )
     env.run()
     return [s.domain for s in repo.list_sources(env.conn, "R1")]
 

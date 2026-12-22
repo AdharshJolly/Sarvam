@@ -284,6 +284,8 @@ async def run_claims(
         round=round,
     )
     slots = repo.list_slots(conn, run_id)
+    run = repo.get_run(conn, run_id)
+    question = run.question if run else ""
     tasks = repo.list_tasks(conn, run_id)
     task_slot = {task.id: task.slot_id for task in tasks}
     task_round = {task.id: task.round for task in tasks}
@@ -312,7 +314,10 @@ async def run_claims(
             "batch_passages": len(batch.passages),
         }
         payload = batch_payload(batch, legacy=legacy)
-        return await gateway.llm(LLMRole.EXTRACTOR, "extractor.v1", ClaimList, payload, meta=meta)
+        prompt = "extractor.v1"
+        if t.quality_v2:
+            prompt, payload = "extractor.v2", {"question": question, **payload}
+        return await gateway.llm(LLMRole.EXTRACTOR, prompt, ClaimList, payload, meta=meta)
 
     def persist(batch: Batch, res) -> None:
         nonlocal stored, failures, fatal

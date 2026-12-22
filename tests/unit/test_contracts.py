@@ -79,7 +79,7 @@ def test_stop_decision_matches_appendix_b():
 
 def test_settings_defaults_match_default_budget():
     s = Settings.from_env({})
-    assert (s.budget.max_searches, s.budget.max_fetches, s.budget.max_llm_calls) == (24, 40, 250)
+    assert (s.budget.max_searches, s.budget.max_fetches, s.budget.max_llm_calls) == (36, 60, 250)
     assert s.budget.max_cost_usd == 3.00
     assert s.ssrf.max_redirects == 3 and s.ssrf.max_response_bytes == 3 * 1024 * 1024
 

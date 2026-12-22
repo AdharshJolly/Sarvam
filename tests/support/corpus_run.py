@@ -138,11 +138,11 @@ class CorpusSearch(FakeSearch):
         self.calls.append(query)
         if query in self.slot_of_query:
             return list(self.hits_by_slot.get(self.slot_of_query[query], []))
-        for slot_id, name in self.slot_names.items():
-            if name.lower() in query.lower():
-                return list(self.followup_by_slot.get(slot_id, []))
         for slot_id, head in self.slot_heads.items():
             if query.lower().startswith(head.lower()):
+                return list(self.followup_by_slot.get(slot_id, []))
+        for slot_id, name in self.slot_names.items():
+            if name.lower() in query.lower():
                 return list(self.followup_by_slot.get(slot_id, []))
         return list(self.challenge_hits)
 
@@ -175,10 +175,8 @@ def corpus_deps(
     place = ("Bengaluru",)  # the corpus question's place
     for dim in plan["dimensions"]:
         for slot in dim["slots"]:
-            slot_heads[slot["id"]] = focused_query(
-                "primary_source", slot["tasks"][0]["query"], [], ()
-            )
-            slot_heads[slot["id"]] = slot_heads[slot["id"]].removesuffix(" official report")
+            gap = focused_query("primary_source", slot["tasks"][0]["query"], [], place)
+            slot_heads[slot["id"]] = gap.removesuffix(" official report Bengaluru")
             for task in slot["tasks"]:
                 slot_of_query[task["query"]] = slot["id"]
                 for names in ((), place):  # second query without and with the place (CL-23)
@@ -191,8 +189,14 @@ def corpus_deps(
         else:
             html = (CORPUS_DIR / f"{fid}.html").read_text(encoding="utf-8")
             pages[d["url"]] = html_result(d["url"], html)
+    plan_v2 = {"dimensions": json.loads(json.dumps(plan["dimensions"]))}
+    for dim in plan_v2["dimensions"]:
+        for slot in dim["slots"]:
+            first = slot.pop("tasks")[0]["query"]
+            slot["queries"] = [first, second_query(first, slot["name"], Scope(), place)]
     script = {
         "planner.v1": plan,
+        "planner.v2": plan_v2,
         "extractor.v1": extractor,
         "verifier.v1": verifier,
         "explainer.v1": explainer,

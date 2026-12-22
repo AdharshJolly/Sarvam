@@ -6,6 +6,8 @@ surface, so they are not exported to TypeScript.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field
 
 from contracts.models import ConflictKind, Contract, Verdict
@@ -78,3 +80,49 @@ class ReportSectionDraft(Contract):
 class ReportDraft(Contract):
     decision_summary: str
     sections: list[ReportSectionDraft] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------- quality v2 (CL-27)
+# Separate classes: the schema is part of the prompt, so changing a v1 class would break replay.
+
+
+class SlotV2(Contract):
+    id: str
+    name: str
+    description: str
+    critical: bool
+    attributes: list[str] = Field(default_factory=list)
+    min_independent: int = 2
+    primary_ok: bool = False
+    queries: list[str] = Field(default_factory=list)
+
+
+class DimensionV2(Contract):
+    id: str
+    name: str
+    description: str = ""
+    critical: bool
+    slots: list[SlotV2] = Field(default_factory=list)
+
+
+class PlanV2(Contract):
+    dimensions: list[DimensionV2]
+
+
+class VerdictOutV2(Contract):
+    claim_id: str
+    passage_id: str
+    verdict: Verdict
+    relevance: Literal["direct", "background", "off_topic"] = "direct"
+    rationale: str = ""
+
+
+class VerdictBatchV2(Contract):
+    verdicts: list[VerdictOutV2] = Field(default_factory=list)
+
+
+class ReportDraftV2(Contract):
+    bottom_line: str = ""
+    decision_summary: str
+    sections: list[ReportSectionDraft] = Field(default_factory=list)
+    open_questions: list[str] = Field(default_factory=list)

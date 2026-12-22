@@ -55,6 +55,22 @@ class VerifiedReport:
     decision_summary: str
     sections: list[VerifiedSection]
     dropped: list[str] = field(default_factory=list)
+    bottom_line: str = ""
+    open_questions: list[str] = field(default_factory=list)
+
+
+def merge_findings(findings: list[VerifiedFinding]) -> list[VerifiedFinding]:
+    """Findings with the same words become one that cites every claim (no fact listed twice)."""
+    out: dict[str, VerifiedFinding] = {}
+    for f in findings:
+        key = " ".join(re.findall(r"[a-z0-9]+", f.text.lower()))
+        first = out.get(key)
+        if first is None:
+            out[key] = f
+        else:
+            ids = tuple(dict.fromkeys([*first.claim_ids, *f.claim_ids]))
+            out[key] = VerifiedFinding(first.text, ids, first.certainty)
+    return list(out.values())
 
 
 def normalise_number(raw: str) -> str | None:
@@ -117,14 +133,21 @@ def verify_report(
     all_numbers = set(allowed)
     for c in claims:
         all_numbers |= claim_numbers(c)
-    kept_summary: list[str] = []
-    for sentence in SENTENCE_END.split(draft.decision_summary.strip()):
-        if not sentence.strip():
-            continue
-        if numbers_in(sentence) - all_numbers:
-            dropped.append(sentence.strip())  # a summary figure no stored claim states
-        else:
-            kept_summary.append(sentence.strip())
+
+    def checked(prose: str) -> str:
+        kept: list[str] = []
+        for sentence in SENTENCE_END.split(prose.strip()):
+            if not sentence.strip():
+                continue
+            if numbers_in(sentence) - all_numbers:
+                dropped.append(sentence.strip())  # a summary figure no stored claim states
+            else:
+                kept.append(sentence.strip())
+        return " ".join(kept)
+
+    summary = checked(draft.decision_summary)
+    bottom_line = checked(getattr(draft, "bottom_line", ""))
+    open_questions = [q for x in getattr(draft, "open_questions", []) if (q := checked(x))]
 
     sections: list[VerifiedSection] = []
     for section in draft.sections:
@@ -146,7 +169,9 @@ def verify_report(
         if findings:
             sections.append(
                 VerifiedSection(
-                    section.dimension_id, section.heading.strip() or "Findings", tuple(findings)
+                    section.dimension_id,
+                    section.heading.strip() or "Findings",
+                    tuple(merge_findings(findings)),
                 )
             )
-    return VerifiedReport(" ".join(kept_summary), sections, dropped)
+    return VerifiedReport(summary, sections, dropped, bottom_line, open_questions[:4])

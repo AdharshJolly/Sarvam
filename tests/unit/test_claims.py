@@ -114,7 +114,7 @@ def test_valid_claim_is_stored_verified_with_metrics(tmp_path):
     assert (ev.tokens, ev.cost_usd) == (21, 0.004)
     phases = [e.payload["phase"] for e in env.events(EventType.PHASE_ENTERED)]
     assert phases == ["CLAIMS"]
-    assert {c["prompt_id"] for c in llm.calls} == {"extractor.v1"}
+    assert {c["prompt_id"] for c in llm.calls} == {"extractor.v2"}
     assert all(c["model"] == "fast-m" for c in llm.calls)  # FAST tier
 
 

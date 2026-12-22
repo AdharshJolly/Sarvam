@@ -5,6 +5,7 @@ labels and "System inference" handling are T15 (M1) and intentionally not built 
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from dataclasses import dataclass
 
@@ -12,7 +13,7 @@ from backend.gateway import CallMetrics, GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.llm import LLMRole
 from backend.store import repo
-from contracts.llm import ReportDraft, ReportFindingDraft, ReportSectionDraft
+from contracts.llm import ReportDraft, ReportDraftV2, ReportFindingDraft, ReportSectionDraft
 from contracts.models import Claim, Dimension, EvidenceSlot, Run, Source
 
 NO_CLAIMS_SUMMARY = (
@@ -63,6 +64,38 @@ def deterministic_draft(
     return ReportDraft(decision_summary=summary, sections=sections)
 
 
+def same_fact(text: str) -> str:
+    """Key under which two claim texts are the same statement (case, spacing, punctuation)."""
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def merge_duplicates(rows: list[dict]) -> list[dict]:
+    """One writer row per fact; the other claim ids stating it are listed in `same_as`."""
+    out: dict[tuple[str, str], dict] = {}
+    for row in rows:
+        key = (row["dimension_id"], same_fact(row["text"]))
+        if key in out:
+            out[key].setdefault("same_as", []).append(row["id"])
+            out[key]["source_tier"] = min(out[key]["source_tier"], row["source_tier"])
+        else:
+            out[key] = dict(row)
+    return list(out.values())
+
+
+def _gaps(conn: sqlite3.Connection, run_id: str) -> list[dict]:
+    latest = max((c.round for c in repo.list_coverage(conn, run_id)), default=0)
+    slots = {s.id: s for s in repo.list_slots(conn, run_id)}
+    return [
+        {
+            "slot": slots[c.slot_id].name,
+            "state": c.state.value,
+            "critical": slots[c.slot_id].critical,
+        }
+        for c in repo.list_coverage(conn, run_id, round=latest)
+        if c.state.value != "GREEN" and c.slot_id in slots
+    ]
+
+
 def clean_draft(
     draft: ReportDraft, claims: list[Claim], dimensions: list[Dimension]
 ) -> tuple[ReportDraft, list[str]]:
@@ -93,7 +126,8 @@ def clean_draft(
                     findings=kept,
                 )
             )
-    return ReportDraft(decision_summary=draft.decision_summary.strip(), sections=sections), dropped
+    update = {"decision_summary": draft.decision_summary.strip(), "sections": sections}
+    return draft.model_copy(update=update), dropped
 
 
 async def write_draft(
@@ -103,6 +137,7 @@ async def write_draft(
     claims: list[Claim],
     *,
     wrap_up_note: str | None = None,
+    v2: bool = False,
 ) -> WriterResult:
     slots = {s.id: s for s in repo.list_slots(conn, run.id)}
     dims = repo.list_dimensions(conn, run.id)
@@ -132,8 +167,13 @@ async def write_draft(
             for c in claims
         ],
     }
+    prompt, schema = "writer.v1", ReportDraft
+    if v2:
+        prompt, schema = "writer.v2", ReportDraftV2
+        payload["claims"] = merge_duplicates(payload["claims"])
+        payload["gaps"] = _gaps(conn, run.id)
     try:
-        res = await gateway.llm(LLMRole.WRITER, "writer.v1", ReportDraft, payload)
+        res = await gateway.llm(LLMRole.WRITER, prompt, schema, payload)
     except GatewayError as exc:
         reason = f"{exc.failure.value}: {exc.message or 'writer unavailable'}"
         summary = (

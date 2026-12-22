@@ -61,6 +61,9 @@ class Thresholds(BaseModel):
     # CL-23: a batched claim may cite another slot's passage from the same batch when the passage
     # shares this many slot words (0 = only the slot's own ranked passages).
     cross_slot_min_overlap: int = Field(default=2, ge=0)
+    # CL-27: the quality pipeline: planned query pairs, topic relevance checks, provider text when
+    # a fetch fails, relevance-ranked hits and a decision brief. Off replays older runs.
+    quality_v2: bool = True
     source_char_cap: int = 60_000  # 5.1
     queries_per_task: int = 2  # FR-04, CL-05
     results_per_query: int = 6  # CL-05
@@ -131,7 +134,9 @@ class Settings(BaseModel):
     fetch_concurrency: int = 8
     llm_concurrency: int = 8
 
-    budget: Budget = Field(default_factory=Budget)
+    # CL-27: room for follow-up research. Set here, not on Budget: the planner prompt embeds
+    # Budget's schema, so changing its defaults would invalidate every recording.
+    budget: Budget = Field(default_factory=lambda: Budget(max_searches=36, max_fetches=60))
     thresholds: Thresholds = Field(default_factory=Thresholds)
     ssrf: SSRFPolicy = Field(default_factory=SSRFPolicy)
 
@@ -198,6 +203,7 @@ class Settings(BaseModel):
                 extractor_min_overlap=int(
                     get("EXTRACTOR_MIN_OVERLAP", str(d.thresholds.extractor_min_overlap))
                 ),
+                quality_v2=get("QUALITY_V2", "1") in ("1", "true", "True"),
                 followup_fetch_reserve=float(
                     get("FOLLOWUP_FETCH_RESERVE", str(d.thresholds.followup_fetch_reserve))
                 ),

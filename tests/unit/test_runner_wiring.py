@@ -59,8 +59,8 @@ def test_injected_runner_plans_and_completes(tmp_path):
         rid = c.post("/api/runs", json={"question": "Should we launch X?"}).json()["id"]
         summary = wait_for_status(c, rid)
         assert summary["run"]["status"] == "completed" and summary["phase"] == "SYNTHESIZE"
-        # planner and one challenger call (round 2 has no search budget left); no writer call
-        assert summary["usage"]["llm_calls"] == 2
+        # planner and a challenger call in each of the two follow-up rounds; no writer call
+        assert summary["usage"]["llm_calls"] == 3
         report = c.get(f"/api/runs/{rid}/report").json()
         assert "no findings" in report["markdown"] and report["citations"] == []
         types = event_types(c, rid)

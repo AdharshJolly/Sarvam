@@ -66,18 +66,18 @@ def test_calls_carry_about_five_pairs_each(corpus):
     _, llm, _ = verify(corpus)
     sizes = [len(h["pairs"]) for h in heads(llm)]
     assert BATCH_SIZE == 5 and sorted(sizes) == [1, 5, 5, 5] and sum(sizes) == 16
-    assert {c["prompt_id"] for c in llm.calls} == {"verifier.v1"}
+    assert {c["prompt_id"] for c in llm.calls} == {"verifier.v2"}
 
 
 def test_the_verifier_is_a_separate_call_that_never_sees_the_extractors_work(corpus):
     _, llm, _ = verify(corpus)
-    assert llm.calls and all(c["prompt_id"] == "verifier.v1" for c in llm.calls)
+    assert llm.calls and all(c["prompt_id"] == "verifier.v2" for c in llm.calls)
     for call, head in zip(llm.calls, heads(llm), strict=True):
         system, user = call["messages"][0]["content"], call["messages"][1]["content"]
-        assert "Prompt id: verifier.v1" in system and "independent claim verifier" in system
+        assert "Prompt id: verifier.v2" in system and "independent claim verifier" in system
         for pair in head["pairs"]:
             claim = repo.get_claim(corpus.conn, pair["claim_id"])
-            assert set(pair) == {"claim_id", "claim_text", "passage_id"}
+            assert set(pair) == {"claim_id", "claim_text", "passage_id", "needed"}
             assert pair["claim_text"] == claim.text
             assert claim.quote not in user.split("<source")[0]  # no extractor quote in the head
             for field in (claim.entity, claim.attribute, claim.slot_id):

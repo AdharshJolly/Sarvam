@@ -127,6 +127,7 @@ def generate_gap_tasks(
     *,
     seeds: dict[str, str] | None = None,
     place_names: tuple[str, ...] = (),
+    include_red: bool = False,
 ) -> list[GapTask]:
     """One task per critical, non-GREEN slot; none when every strategy was already tried.
 
@@ -135,9 +136,12 @@ def generate_gap_tasks(
     """
     by_slot = {c.slot_id: c for c in cells}
     tasks: list[GapTask] = []
-    for slot in slots:
+    # Critical gaps first; with `include_red` (CL-27) also the empty non-critical slots.
+    for slot in sorted(slots, key=lambda s: not s.critical):
         cell = by_slot.get(slot.id)
-        if cell is None or not slot.critical or cell.state is CoverageState.GREEN:
+        if cell is None or cell.state is CoverageState.GREEN:
+            continue
+        if not slot.critical and not (include_red and cell.state is CoverageState.RED):
             continue
         tried = list(existing_queries.get(slot.id, []))
         for strategy in ladder_for(cell):

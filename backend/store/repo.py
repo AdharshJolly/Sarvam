@@ -165,7 +165,9 @@ def last_event_id(conn: sqlite3.Connection, run_id: str) -> int:
 # ---------------------------------------------------------------- plan rows
 
 
-def insert_plan(conn: sqlite3.Connection, run_id: str, plan: Plan) -> None:
+def insert_plan(
+    conn: sqlite3.Connection, run_id: str, plan: Plan, alt_queries: dict[str, str] | None = None
+) -> None:
     """Persist dimensions, slots and initial tasks for a normalised plan (round 0)."""
     for dim in plan.dimensions:
         conn.execute(
@@ -190,9 +192,10 @@ def insert_plan(conn: sqlite3.Connection, run_id: str, plan: Plan) -> None:
             )
             for task in slot.tasks:
                 conn.execute(
-                    "INSERT INTO tasks (id, run_id, slot_id, query_text, kind, round, status)"
-                    " VALUES (?,?,?,?, 'initial', 0, 'pending')",
-                    (task.id, run_id, slot.id, task.query),
+                    "INSERT INTO tasks"
+                    " (id, run_id, slot_id, query_text, alt_query, kind, round, status)"
+                    " VALUES (?,?,?,?,?, 'initial', 0, 'pending')",
+                    (task.id, run_id, slot.id, task.query, (alt_queries or {}).get(slot.id)),
                 )
     conn.commit()
 
@@ -278,6 +281,7 @@ def _task(row: sqlite3.Row) -> Task:
         run_id=row["run_id"],
         slot_id=row["slot_id"],
         query_text=row["query_text"],
+        alt_query=row["alt_query"],
         kind=row["kind"],
         round=row["round"],
         status=row["status"],

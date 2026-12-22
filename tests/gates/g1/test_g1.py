@@ -70,8 +70,11 @@ def test_g1_end_to_end_pipeline_with_resolving_citations(tmp_path):
         # 2. sources carry a type and an authority tier
         state = RunState.model_validate(client.get(f"/api/runs/{rid}/state").json())
         assert len(state.sources) == 4 and all(s.status == "fetched" for s in state.sources)
-        assert {s.authority_tier for s in state.sources} == {1, 2, 3}
-        assert {s.source_type.value for s in state.sources} >= {"company_primary", "news", "blog"}
+        assert {s.authority_tier for s in state.sources} == {
+            2,
+            3,
+        }  # no company is named, so no /plans page is tier 1
+        assert {s.source_type.value for s in state.sources} >= {"news", "blog"}
 
         # 3. every stored claim is quote-verified against its own stored passage (metric: 100%)
         assert state.claims and all(c.quote_verified for c in state.claims)

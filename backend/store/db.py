@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 
@@ -41,6 +41,7 @@ _LATER_COLUMNS = (
     ("users", "disabled", "disabled INTEGER NOT NULL DEFAULT 0"),
     ("users", "quota_usd", "quota_usd REAL"),
     ("runs", "hidden", "hidden INTEGER NOT NULL DEFAULT 0"),
+    ("tasks", "alt_query", "alt_query TEXT"),
 )
 
 
@@ -55,7 +56,7 @@ def init_db(db_path: str | Path) -> sqlite3.Connection:
     """Open the database, apply the schema if new, and verify the schema version."""
     conn = connect(db_path)
     version = conn.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, 1, 2, 3, SCHEMA_VERSION):
+    if version not in (0, 1, 2, 3, 4, SCHEMA_VERSION):
         conn.close()
         raise SchemaVersionError(
             f"database schema version {version} != expected {SCHEMA_VERSION}; "

@@ -1,4 +1,4 @@
--- Sarvam SQLite schema, version 4 (core data model + auth + admin role + admin controls).
+-- Sarvam SQLite schema, version 5 (core data model + auth + admin role + admin controls).
 -- Changing this file requires a change-log row (docs/decisions/README.md) and a SCHEMA_VERSION bump in db.py.
 -- Sources, passages and events are immutable once written. Claims, coverage and reports are
 -- versioned by round. IDs are short readable strings (S3, P12, C41) except events.id (integer).
@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     run_id     TEXT NOT NULL REFERENCES runs(id),
     slot_id    TEXT NOT NULL,
     query_text TEXT NOT NULL,
+    alt_query  TEXT,
     kind       TEXT NOT NULL DEFAULT 'initial' CHECK (kind IN ('initial', 'gap', 'challenge')),
     round      INTEGER NOT NULL DEFAULT 0,
     status     TEXT NOT NULL DEFAULT 'pending',

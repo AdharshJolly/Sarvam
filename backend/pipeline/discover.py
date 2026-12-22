@@ -65,6 +65,23 @@ REPORT_DOMAINS = (
 BLOG_DOMAINS = (
     "blogspot.com", "medium.com", "substack.com", "wordpress.com", "reddit.com", "quora.com",
 )  # fmt: skip
+# CL-27 (v2 only). Video and social pages rarely hold citable text.
+SOCIAL_DOMAINS = (
+    "youtube.com", "facebook.com", "instagram.com", "x.com", "twitter.com", "tiktok.com",
+    "pinterest.com",
+)  # fmt: skip
+# Research institutes and international bodies: read as reports (tier 2).
+INSTITUTE_DOMAINS = (
+    "theicct.org", "wri-india.org", "wri.org", "cstep.in", "orfonline.org", "ceew.in", "rmi.org",
+    "iea.org", "worldbank.org", "adb.org", "oecd.org", "undp.org",
+)  # fmt: skip
+# More market-report teaser shops, ranked last like AGGREGATOR_DOMAINS.
+REPORT_MILLS = (
+    "factmr.com", "persistencemarketresearch.com", "skyquestt.com", "indexbox.io",
+    "gminsights.com", "databridgemarketresearch.com", "marketreportsworld.com",
+    "verifiedmarketreports.com", "globenewswire.com", "openpr.com", "leadiq.com",
+)  # fmt: skip
+
 # Secondary sources: paywalled market-research teasers, company-data directories and
 # encyclopedias. They restate numbers from elsewhere, so they rank last within their tier (CL-19).
 AGGREGATOR_DOMAINS = (
@@ -99,8 +116,13 @@ def _host_in(host: str, domains: tuple[str, ...] | set[str]) -> bool:
     return any(host == d or host.endswith("." + d) for d in domains)
 
 
-def classify(url: str) -> tuple[SourceType, int, str]:
-    """(source_type, authority_tier, domain) by rule, no LLM. Lists are starters."""
+def classify(url: str, context: str | None = None) -> tuple[SourceType, int, str]:
+    """(source_type, authority_tier, domain) by rule, no LLM. Lists are starters.
+
+    With `context` (v2, CL-27: the question and the search query) a `/pricing` or `/about` path is
+    a company's own page only when its domain names a company the research is asking about; any
+    site can have an "about" page.
+    """
     parts = urlsplit(url)
     host = (parts.hostname or "").lower().removeprefix("www.")
     path = parts.path.lower()
@@ -115,9 +137,33 @@ def classify(url: str) -> tuple[SourceType, int, str]:
         return SourceType.NEWS, 2, host
     if _host_in(host, BLOG_DOMAINS) or "forum" in path:
         return SourceType.BLOG, 3, host
+    if context is not None:
+        if _host_in(host, INSTITUTE_DOMAINS):
+            return SourceType.NEWS, 2, host
+        if _host_in(host, SOCIAL_DOMAINS):
+            return SourceType.BLOG, 3, host
+        if _is_named_company(host, context):
+            return SourceType.COMPANY_PRIMARY, 1, host
+        return SourceType.UNKNOWN, 3, host
     if any(word in re.split(r"[/\-_.]", path) for word in COMPANY_PATH_WORDS):
         return SourceType.COMPANY_PRIMARY, 1, host
     return SourceType.UNKNOWN, 3, host
+
+
+_GENERIC_BRANDS = {
+    "electric", "rental", "rentals", "scooter", "scooters", "india", "online", "market", "report",
+    "news", "mobility", "energy", "green", "auto", "fleet", "battery",
+}  # fmt: skip
+
+
+def _is_named_company(host: str, context: str) -> bool:
+    """The domain's brand label contains a distinctive word of the context ("yulu" -> yulu.bike)."""
+    labels = host.split(".")
+    brand = labels[-2] if len(labels) > 1 else labels[0]
+    if brand in ("co", "com", "org", "net") and len(labels) > 2:
+        brand = labels[-3]
+    words = {w for w in _tokens(context) if len(w) >= 4} - _GENERIC_BRANDS
+    return any(brand == w or brand.startswith(w) for w in words)
 
 
 def pinned_sources(urls: list[str]) -> list[tuple[str, str]]:
@@ -139,6 +185,15 @@ def is_aggregator(url: str) -> bool:
     """A secondary source that restates other sources' numbers (ranked last within its tier)."""
     host = (urlsplit(url).hostname or "").lower().removeprefix("www.")
     return _host_in(host, AGGREGATOR_DOMAINS)
+
+
+def relevance(hit: SearchHit, query: str) -> float:
+    """Share of the query's content words found in the hit's title, snippet and URL (0 to 1)."""
+    want = set(_tokens(query))
+    if not want:
+        return 0.0
+    have = set(_tokens(f"{hit.title} {hit.snippet} {hit.url} {(hit.cleaned_text or '')[:2000]}"))
+    return len(want & have) / len(want)
 
 
 def _tokens(text: str) -> list[str]:
@@ -169,8 +224,19 @@ def queries_for(
     scope: Scope,
     count: int,
     place_names: tuple[str, ...] = (),
+    v2: bool = False,
 ) -> list[str]:
+    """The searches for one task.
+
+    v2 (CL-27): the planner's two differently aimed queries in round 0, one query per follow-up task
+    (so the search budget reaches twice as many gaps), never a reordering of the first query.
+    """
     out = [task.query_text]
+    if v2:
+        if count > 1 and task.round == 0:
+            head = " ".join(task.query_text.split()[:6])
+            out.append(task.alt_query or f"{head} official report data")
+        return out[:count]
     if count > 1:
         out.append(second_query(task.query_text, slot.name if slot else "", scope, place_names))
     return out[:count]
@@ -180,6 +246,7 @@ def queries_for(
 class _Found:
     hit: SearchHit
     metrics: CallMetrics
+    query: str = ""
 
 
 async def run_discover(
@@ -235,7 +302,9 @@ async def run_discover(
         )
 
     async def search(task: Task) -> list:
-        queries = queries_for(task, slots.get(task.slot_id), scope, t.queries_per_task, place_names)
+        queries = queries_for(
+            task, slots.get(task.slot_id), scope, t.queries_per_task, place_names, t.quality_v2
+        )
         return await asyncio.gather(
             *(gateway.search(q, max_results=t.results_per_query) for q in queries),
             return_exceptions=True,
@@ -245,7 +314,10 @@ async def run_discover(
         nonlocal budget_error, stored
         found: list[_Found] = []
         errors: list[GatewayError] = []
-        for res in results:
+        queries = queries_for(
+            task, slots.get(task.slot_id), scope, t.queries_per_task, place_names, t.quality_v2
+        )
+        for query, res in zip(queries, results, strict=True):
             if isinstance(res, BudgetExceeded):
                 budget_error = budget_error or res
             elif isinstance(res, GatewayError):
@@ -253,7 +325,7 @@ async def run_discover(
             elif isinstance(res, BaseException):
                 raise res
             else:
-                found.extend(_Found(h, res.metrics) for h in res.value)
+                found.extend(_Found(h, res.metrics, query) for h in res.value)
         if not found and (errors or budget_error):
             repo.set_task_status(conn, run_id, task.id, "blocked")
             err = errors[0] if errors else budget_error
@@ -270,7 +342,15 @@ async def run_discover(
             )
             return
         stored += _store_sources(
-            conn, em, settings, run_id, task, found, round, place if t.rank_by_place else None
+            conn,
+            em,
+            settings,
+            run_id,
+            task,
+            found,
+            round,
+            place if t.rank_by_place else None,
+            run.question if run and t.quality_v2 else None,
         )
         repo.set_task_status(conn, run_id, task.id, "done")
 
@@ -309,6 +389,28 @@ def _total_outage(outcomes: list[list]) -> GatewayError | None:
     )
 
 
+def _rank_v2(candidates: list[tuple], local) -> list[tuple]:
+    """v2 order (CL-27): topical match first (in three bands), then place, authority and provider
+    order; report mills and social pages last; one page per site before any site's second page."""
+
+    def key(c: tuple) -> tuple:
+        url, item = c[2], c[5]
+        host = c[4]
+        weak = is_aggregator(url) or _host_in(host, REPORT_MILLS) or _host_in(host, SOCIAL_DOMAINS)
+        score = relevance(item.hit, item.query)
+        band = 0 if score >= 0.6 else 1 if score >= 0.35 else 2
+        return (weak, band, not local(c), c[0], -score)
+
+    ordered = sorted(candidates, key=key)
+    first: list[tuple] = []
+    repeat: list[tuple] = []
+    seen: set[str] = set()
+    for c in ordered:
+        (repeat if c[4] in seen else first).append(c)
+        seen.add(c[4])
+    return first + repeat
+
+
 def _store_sources(
     conn: sqlite3.Connection,
     em: Emitter,
@@ -318,7 +420,9 @@ def _store_sources(
     found: list[_Found],
     round: int,
     place: Place | None = None,
+    question: str | None = None,  # set for v2 ranking (CL-27)
 ) -> int:
+    v2 = question is not None
     candidates: list[tuple[int, str, str, SourceType, str, _Found]] = []
     seen: set[str] = set()
     for item in found:
@@ -328,7 +432,7 @@ def _store_sources(
         if canonical in seen or repo.source_exists(conn, run_id, canonical):
             continue  # duplicates are dropped (per run)
         seen.add(canonical)
-        stype, tier, domain = classify(item.hit.url)
+        stype, tier, domain = classify(item.hit.url, f"{question} {item.query}" if v2 else None)
         candidates.append((tier, canonical, item.hit.url, stype, domain, item))
     # Stable: hits about the question's place first (CL-23, when `place` is given), then
     # authority tier, aggregators last within a tier, then provider order.
@@ -338,11 +442,13 @@ def _store_sources(
         hit = c[5].hit
         return place is not None and place.is_local(hit.url, f"{hit.title} {hit.snippet}")
 
-    candidates.sort(key=lambda c: (not local(c), c[0], demote and is_aggregator(c[2])))
+    if v2:
+        candidates = _rank_v2(candidates, local)[: settings.thresholds.sources_per_task]
+    else:
+        candidates.sort(key=lambda c: (not local(c), c[0], demote and is_aggregator(c[2])))
+        candidates = candidates[: settings.thresholds.sources_per_task]
     count = 0
-    for tier, canonical, url, stype, domain, item in candidates[
-        : settings.thresholds.sources_per_task
-    ]:
+    for tier, canonical, url, stype, domain, item in candidates:
         source = repo.insert_source(
             conn,
             run_id,

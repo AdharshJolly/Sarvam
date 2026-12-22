@@ -18,6 +18,7 @@ from backend.store import repo
 from backend.store.emit import Emitter
 from contracts.config import Thresholds
 from contracts.events import EventType, PhaseEnteredPayload, PlanCreatedPayload
+from contracts.llm import PlanV2
 from contracts.models import (
     Budget,
     FailureType,
@@ -107,6 +108,40 @@ def normalise(plan: Plan, budget: Budget) -> Plan:
     return Plan(dimensions=dims, budget=budget)
 
 
+def from_v2(raw: PlanV2, budget: Budget) -> tuple[Plan, dict[str, str]]:
+    """The stored plan shape plus each slot's second query, keyed by the normalised slot id."""
+    dims = [
+        PlanDimension(
+            id=d.id,
+            name=d.name,
+            description=d.description,
+            critical=d.critical,
+            slots=[
+                PlanSlot(
+                    id=s.id,
+                    name=s.name,
+                    description=s.description,
+                    critical=s.critical,
+                    attributes=s.attributes,
+                    min_independent=s.min_independent,
+                    primary_ok=s.primary_ok,
+                    tasks=[PlanTask(id=s.id, query=q) for q in s.queries[:1]],
+                )
+                for s in d.slots
+            ],
+        )
+        for d in raw.dimensions
+    ]
+    plan = Plan(dimensions=dims, budget=budget)
+    alts: dict[str, str] = {}
+    for di, d in enumerate(raw.dimensions, start=1):
+        for si, s in enumerate(d.slots, start=1):
+            queries = [q.strip() for q in s.queries if q.strip()]
+            if len(queries) > 1 and queries[1].lower() != queries[0].lower():
+                alts[f"D{di}S{si}"] = queries[1]
+    return plan, alts
+
+
 def _merge(a: CallMetrics, b: CallMetrics) -> CallMetrics:
     def add(x: float | None, y: float | None) -> float | None:
         return None if x is None and y is None else (x or 0) + (y or 0)
@@ -125,8 +160,13 @@ async def plan_question(
     scope: Scope,
     budget: Budget,
     thresholds: Thresholds | None = None,
+    alt_queries: dict[str, str] | None = None,
 ) -> tuple[Plan, CallMetrics]:
-    """Ask the planner, validate in code, allow one repair attempt, else STEP_FAILED."""
+    """Ask the planner, validate in code, allow one repair attempt, else STEP_FAILED.
+
+    With `quality_v2` the planner writes two queries per slot; the second ones are returned through
+    `alt_queries` (slot id -> query).
+    """
     t = thresholds or Thresholds()
     payload: dict = {
         "question": question,
@@ -135,25 +175,37 @@ async def plan_question(
         "rules": {
             "dimensions": f"{MIN_DIMENSIONS} to {MAX_DIMENSIONS}",
             "slots_per_dimension": SLOTS_PER_DIMENSION,
-            "tasks_per_slot": 1,
+            "queries_per_slot" if t.quality_v2 else "tasks_per_slot": 2 if t.quality_v2 else 1,
             "max_total_tasks": t.max_initial_tasks,
             "min_critical_slots": MIN_CRITICAL_SLOTS,
         },
     }
-    first = await gateway.llm(LLMRole.PLANNER, "planner.v1", Plan, payload)
-    violations = find_violations(first.value, t)
-    if not violations:
-        return normalise(first.value, budget), first.metrics
-    payload["previous_plan"] = first.value.model_dump(mode="json")
-    payload["violations"] = violations
-    second = await gateway.llm(LLMRole.PLANNER, "planner.v1", Plan, payload)
-    remaining = find_violations(second.value, t)
-    if remaining:
-        raise GatewayError(
-            FailureType.STEP_FAILED,
-            "planner output still invalid after repair: " + "; ".join(remaining),
-        )
-    return normalise(second.value, budget), _merge(first.metrics, second.metrics)
+    prompt, schema = ("planner.v2", PlanV2) if t.quality_v2 else ("planner.v1", Plan)
+
+    async def ask() -> tuple[Plan, dict[str, str], CallMetrics, object]:
+        res = await gateway.llm(LLMRole.PLANNER, prompt, schema, payload)
+        if isinstance(res.value, PlanV2):
+            plan, alts = from_v2(res.value, budget)
+        else:
+            plan, alts = res.value, {}
+        return plan, alts, res.metrics, res.value
+
+    plan, alts, metrics, raw = await ask()
+    violations = find_violations(plan, t)
+    if violations:
+        payload["previous_plan"] = raw.model_dump(mode="json")
+        payload["violations"] = violations
+        plan, alts, second, raw = await ask()
+        remaining = find_violations(plan, t)
+        if remaining:
+            raise GatewayError(
+                FailureType.STEP_FAILED,
+                "planner output still invalid after repair: " + "; ".join(remaining),
+            )
+        metrics = _merge(metrics, second)
+    if alt_queries is not None:
+        alt_queries.update(alts)
+    return normalise(plan, budget), metrics
 
 
 async def run_plan(
@@ -173,9 +225,10 @@ async def run_plan(
             reason="Planning: turning the question into dimensions and evidence slots.",
         ),
     )
+    alt_queries: dict[str, str] = {}
     plan, metrics = await plan_question(
-        gateway, question, scope, budget, gateway.settings.thresholds
+        gateway, question, scope, budget, gateway.settings.thresholds, alt_queries
     )
-    repo.insert_plan(conn, run_id, plan)
+    repo.insert_plan(conn, run_id, plan, alt_queries)
     emitter.emit(EventType.PLAN_CREATED, PlanCreatedPayload(plan=plan), metrics=metrics)
     return plan
