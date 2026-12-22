@@ -147,7 +147,11 @@ function Shell() {
     setTimeout(() => document.getElementById(`source-${sourceId}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 60);
   };
   const goConflicts = () => setTab("conflicts");
-  const goReport = () => setTab("report");
+  // The stop card sits above the tabs, so switching tab alone would change nothing on screen.
+  const goReport = () => {
+    setTab("report");
+    setTimeout(() => document.getElementById("research-views")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+  };
   const goMeter = (k: MeterKind) => openActivity(k);
 
   const counts: Partial<Record<TabId, string>> = {
@@ -275,6 +279,7 @@ function Shell() {
                   );
                 })()
               ) : null}
+              <div id="research-views" className="min-h-screen scroll-mt-16">
               <CenterTabs
                 active={tab}
                 onChange={setTab}
@@ -295,6 +300,7 @@ function Shell() {
                   }
                 }}
               />
+              </div>
             </div>
           )}
         </main>

@@ -1,3 +1,4 @@
+import { phaseName } from "../lib/labels";
 import type {
   BudgetUsage,
   BudgetWarningPayload,
@@ -164,8 +165,9 @@ function applyEvent(v: RunView, e: Event): { view: RunView; note: Summarised } {
     case "phase.entered": {
       const p = pl<PhaseEnteredPayload>(e);
       return {
-        view: { ...v, phase: p.phase, nowReason: p.reason },
-        note: { kind: "phase", text: `${p.phase.replace("_", " ")}: ${p.reason}` },
+        // Some phases carry no reason; the phase name keeps the headline truthful.
+        view: { ...v, phase: p.phase, nowReason: p.reason || `${phaseName(p.phase)}...` },
+        note: { kind: "phase", text: p.reason ? `${phaseName(p.phase)}: ${p.reason}` : phaseName(p.phase) },
       };
     }
     case "plan.created": {

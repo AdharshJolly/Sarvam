@@ -1,3 +1,4 @@
+import { phaseName } from "../../lib/labels";
 import { useMemo, useState } from "react";
 import {
   cellsForRound,
@@ -68,7 +69,7 @@ export function MatrixPanel({
   const stats = useMemo(() => slotStats(view), [view.sources, view.origins, view.tasks, view.plan]);
 
   const running = view.run?.status === "running" || view.run?.status === "queued";
-  const phaseText = view.phase ? `${view.phase.replace("_", " ")}: ${view.nowReason}` : "Starting the run...";
+  const phaseText = view.phase ? view.nowReason || phaseName(view.phase) : "Starting the run...";
 
   if (hydrating) return <MatrixSkeleton phase="Loading run state..." />;
   if (!view.plan) {

@@ -73,6 +73,15 @@ export function ReportPanel() {
   const headings = useMemo(() => contentsEntries(nodes), [nodes]);
   const dropped = report?.dropped_sentences ?? [];
 
+  const preview = (claimId: string) => {
+    const claim = view.claims[claimId];
+    if (!claim) return null;
+    const cited = report?.citations?.find((c) => c.claim_id === claimId);
+    const domain = cited ? view.sources[cited.source_id]?.domain : undefined;
+    const quote = claim.quote.length > 180 ? `${claim.quote.slice(0, 177)}...` : claim.quote;
+    return `"${quote}"${domain ? ` (${domain})` : ""}`;
+  };
+
   const download = () => {
     if (!report) return;
     const url = URL.createObjectURL(new Blob([report.markdown], { type: "text/markdown" }));
@@ -142,7 +151,7 @@ export function ReportPanel() {
                   </Banner>
                 </div>
               ) : null}
-              <ReportBody nodes={nodes} resolvable={resolvable} onCite={(id) => ev.open([id])} />
+              <ReportBody nodes={nodes} resolvable={resolvable} onCite={(id) => ev.open([id])} preview={preview} />
               {dropped.length > 0 ? (
                 <details className="no-print mt-6 rounded-md bg-surface-2 p-3">
                   <summary className="cursor-pointer font-semibold">Removed by the report verifier ({dropped.length})</summary>

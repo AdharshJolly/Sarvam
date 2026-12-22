@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Inline, ReportNode } from "../../lib/reportMarkdown";
 import { Icon } from "../ui/Icon";
 import { StateChip } from "../ui/StateChip";
+import { Tooltip } from "../ui/Tooltip";
 import { certaintyChip } from "../ui/chips";
 
 const warned = new Set<string>();
@@ -10,7 +11,9 @@ export function headingId(index: number): string {
   return `heading-${index}`;
 }
 
-export function Inlines({ nodes, resolvable, onCite }: { nodes: Inline[]; resolvable: Set<string>; onCite: (id: string) => void }): ReactNode {
+export type Preview = (claimId: string) => string | null;
+
+export function Inlines({ nodes, resolvable, onCite, preview }: { nodes: Inline[]; resolvable: Set<string>; onCite: (id: string) => void; preview?: Preview }): ReactNode {
   return nodes.map((n, i) => {
     switch (n.t) {
       case "text":
@@ -18,7 +21,7 @@ export function Inlines({ nodes, resolvable, onCite }: { nodes: Inline[]; resolv
       case "bold":
         return (
           <strong key={i}>
-            <Inlines nodes={n.children} resolvable={resolvable} onCite={onCite} />
+            <Inlines nodes={n.children} resolvable={resolvable} onCite={onCite} preview={preview} />
           </strong>
         );
       case "certainty":
@@ -39,7 +42,8 @@ export function Inlines({ nodes, resolvable, onCite }: { nodes: Inline[]; resolv
             </span>
           );
         }
-        return (
+      {
+        const chip = (
           <button
             key={i}
             type="button"
@@ -50,6 +54,16 @@ export function Inlines({ nodes, resolvable, onCite }: { nodes: Inline[]; resolv
             {n.id}
           </button>
         );
+        // Check a citation without losing your place: the stored quote on hover, the drawer on click.
+        const text = preview?.(n.id);
+        return text ? (
+          <Tooltip key={i} text={text}>
+            {chip}
+          </Tooltip>
+        ) : (
+          chip
+        );
+      }
     }
   });
 }
@@ -57,8 +71,13 @@ export function Inlines({ nodes, resolvable, onCite }: { nodes: Inline[]; resolv
 const HEADING = { 1: "text-3xl", 2: "text-2xl", 3: "text-xl" } as const;
 
 /** The report as a reading column: Newsreader at about 70 characters, headings that can be jumped to. */
-export function ReportBody({ nodes, resolvable, onCite }: { nodes: ReportNode[]; resolvable: Set<string>; onCite: (id: string) => void }) {
-  const inl = (x: Inline[]) => <Inlines nodes={x} resolvable={resolvable} onCite={onCite} />;
+export function ReportBody({ nodes, resolvable, onCite, preview }: { nodes: ReportNode[]; resolvable: Set<string>; onCite: (id: string) => void; preview?: Preview }) {
+  const inl = (x: Inline[]) => <Inlines nodes={x} resolvable={resolvable} onCite={onCite} preview={preview} />;
+  // The answer is what the reader came for, so the paragraph under "Bottom line" is set apart.
+  const isAnswer = (i: number) => {
+    const before = nodes[i - 1];
+    return before?.type === "heading" && before.inline.length === 1 && before.inline[0]?.t === "text" && before.inline[0].text === "Bottom line";
+  };
   return (
     <div className="font-display max-w-[70ch] text-lg leading-relaxed">
       {nodes.map((n, i) => {
@@ -73,7 +92,7 @@ export function ReportBody({ nodes, resolvable, onCite }: { nodes: ReportNode[];
           }
           case "paragraph":
             return (
-              <p key={i} className="my-3">
+              <p key={i} className={isAnswer(i) ? "my-3 rounded-lg border border-brand/30 bg-accent/40 p-4 text-xl font-medium leading-relaxed" : "my-3"}>
                 {inl(n.inline)}
               </p>
             );

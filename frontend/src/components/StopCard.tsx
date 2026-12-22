@@ -254,6 +254,9 @@ export function StopCard({
               href={buildHash(runId, "matrix")}
             />
           </div>
+          {openConflicts === 0 ? (
+            <p className="pt-1 text-sm font-mono text-text-muted">No unexplained disagreements between sources.</p>
+          ) : (
           <p className="pt-1 text-sm font-mono">
             <button
               type="button"
@@ -263,6 +266,7 @@ export function StopCard({
               {openConflicts} {openConflicts === 1 ? "disagreement" : "disagreements"} between sources not yet explained
             </button>
           </p>
+          )}
         </section>
       </div>
 
