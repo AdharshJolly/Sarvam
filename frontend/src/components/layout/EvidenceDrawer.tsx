@@ -126,6 +126,7 @@ function ClaimEvidenceView({ runId, claimId }: { runId: string; claimId: string 
           <li>
             Published: {source?.published_at ?? "unknown"} <Badge>{ageBucket(source?.published_at, now)}</Badge>
           </li>
+          <li>Published: {source?.published_at ? source.published_at.slice(0, 10) : "unknown"}</li>
           <li>Retrieved: {source?.retrieved_at ?? "unknown"}</li>
           <li>
             Status: <StateChip spec={sourceStatusChip(source?.status ?? "found")} />

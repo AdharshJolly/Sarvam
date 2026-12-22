@@ -44,6 +44,40 @@ def _conflict_next_step(x) -> str:
     return f" Next step: {step}" if step else ""
 
 
+OLD_AFTER_DAYS = 2 * 365
+
+
+def older_claims(conn: sqlite3.Connection, claims: list[Claim]) -> dict[str, int]:
+    """Claim id -> year of its source, for sources over two years old when they were read (CL-36);
+    0 when the page gave no date. An old figure can still be the best there is; the reader must see
+    that it is old."""
+    out: dict[str, int] = {}
+    for c in claims:
+        psg = repo.get_passage(conn, c.passage_id)
+        src = repo.get_source(conn, psg.source_id) if psg else None
+        if src and not src.published_at:
+            out[c.id] = 0
+        elif src and src.published_at and src.retrieved_at:
+            if (src.retrieved_at.date() - src.published_at.date()).days > OLD_AFTER_DAYS:
+                out[c.id] = src.published_at.year
+    return out
+
+
+def _older_note(claim_ids: tuple[str, ...], older: dict[str, int]) -> str:
+    by_year: dict[int, list[str]] = {}
+    for cid in claim_ids:
+        if cid in older:
+            by_year.setdefault(older[cid], []).append(f"[{cid}]")
+    if not by_year:
+        return ""
+    undated = by_year.pop(0, [])
+    parts = [f"{year} {' '.join(ids)}" for year, ids in sorted(by_year.items())]
+    notes = [f"older sources: {', '.join(parts)}"] if parts else []
+    if undated:
+        notes.append(f"undated: {' '.join(undated)}")
+    return f" ({'; '.join(notes)})"
+
+
 def render_markdown(
     conn: sqlite3.Connection,
     run: Run,
@@ -73,8 +107,16 @@ def render_markdown(
     ]
     if verdict.next_step:
         lines += [verdict.next_step, ""]
-    lines += [f"- {_sentence(c)}" for c in decision.caveats]
-    if decision.caveats:
+    older = older_claims(conn, claims) if settings.thresholds.trusted_sources else {}
+    old = sum(year > 0 for year in older.values())
+    caveats = list(decision.caveats)
+    if old:
+        caveats.append(
+            f"{old} of {len(claims)} facts come from sources more than two years old. They are "
+            "marked in the findings; check that they still hold."
+        )
+    lines += [f"- {_sentence(c)}" for c in caveats]
+    if caveats:
         lines.append("")
 
     lines += ["## How to read this report", ""]
@@ -134,7 +176,8 @@ def render_markdown(
         for finding in section.findings:
             marks = " ".join(f"[{cid}]" for cid in finding.claim_ids)
             lines.append(
-                f"- {_sentence(finding.text)} {marks} {{{{certainty:{finding.certainty.value}}}}}"
+                f"- {_sentence(finding.text)} {marks}{_older_note(finding.claim_ids, older)} "
+                f"{{{{certainty:{finding.certainty.value}}}}}"
             )
             cited += list(finding.claim_ids)
         lines.append("")
@@ -214,17 +257,18 @@ def render_markdown(
             source_ids[passage.source_id] = None
     if source_ids:
         lines += [
-            "| Source | Domain | Type | Tier | Retrieved | URL |",
-            "| --- | --- | --- | --- | --- | --- |",
+            "| Source | Domain | Type | Tier | Published | Retrieved | URL |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
         ]
         for sid in sorted(source_ids, key=lambda s: int(s[1:])):
             src = repo.get_source(conn, sid)
             if src is None:
                 continue
             when = src.retrieved_at.date().isoformat() if src.retrieved_at else "n/a"
+            published = src.published_at.date().isoformat() if src.published_at else "unknown"
             lines.append(
                 f"| {src.id} | {_cell(src.domain)} | {src.source_type.value} | "
-                f"{src.authority_tier} | {when} | {_cell(src.url)} |"
+                f"{src.authority_tier} | {published} | {when} | {_cell(src.url)} |"
             )
     else:
         lines.append("No sources are cited because no findings survived verification.")

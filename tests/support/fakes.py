@@ -120,6 +120,15 @@ class FakeLLM:
             key = key[:-1] + "1"  # a v1 script also answers the v2 prompt (CL-27)
         if key == "writer.v4" and key not in self.script:
             key = "writer.v2" if "writer.v2" in self.script else "writer.v1"
+        if key == "report_check.v1" and key not in self.script:
+            pairs = json.loads(messages[1]["content"].split("\n\n<source")[0])["pairs"]
+            return LLMCompletion(
+                json.dumps({"verdicts": [
+                    {**{k: p[k] for k in ("claim_id", "passage_id")}, "verdict": "supports"}
+                    for p in pairs
+                ]}),
+                CallMetrics("llm", self.provider, model, 5, tokens=self.tokens),
+            )  # fmt: skip
         items = self.script.get(key)
         if not items:
             raise AssertionError(f"FakeLLM has no script for prompt {prompt_id!r}")

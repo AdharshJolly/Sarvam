@@ -10,11 +10,12 @@ import asyncio
 import hashlib
 import math
 import sqlite3
-from datetime import datetime
+from datetime import UTC, datetime
 
 from backend.gateway import BudgetExceeded, GatewayError
 from backend.gateway.core import GatewayResult, ToolGateway
 from backend.gateway.fetch import FetchResult
+from backend.pipeline.dates import published_date
 from backend.pipeline.extract import clean_html
 from backend.pipeline.pdftext import UnreadablePdf, clean_pdf_isolated
 from backend.store import repo
@@ -166,7 +167,12 @@ async def run_acquire(
         text = _provider_text(settings, run_id, source)
         if text is None:
             return False
-        store_text(source, text, None, "provider_text_fallback", metrics)
+        published = (
+            published_date("", text, None, now=datetime.now(UTC))
+            if settings.thresholds.trusted_sources
+            else None
+        )
+        store_text(source, text, published, "provider_text_fallback", metrics)
         return True
 
     def settle(source: Source, result: GatewayResult[FetchResult] | Exception) -> None:
@@ -207,6 +213,8 @@ async def run_acquire(
                 text, published = parsed
         else:
             text, published = clean_html(res.text(), settings.thresholds.source_char_cap)
+            if settings.thresholds.trusted_sources:
+                published = published_date(res.text(), text, published, now=datetime.now(UTC))
         if text:
             store_text(source, text, published, None, metrics)
         elif not use_provider_text(source, metrics):

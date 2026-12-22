@@ -203,7 +203,7 @@ def test_render_strips_typed_markers_escapes_tables_and_reports_unreported_cost(
     assert "[C999]" not in md and md.count(f"[{env.claim.id}]") == 1
     assert "- Plans cost Rs. 1,299 per month . [C1]" in md or "Plans cost Rs. 1,299" in md
     assert "https://a.example/x\\|y" in md  # pipe escaped inside the sources table
-    assert "| S1 | a.example | news | 2 | 2026-02-03 |" in md
+    assert "| S1 | a.example | news | 2 | unknown | 2026-02-03 |" in md
     assert "- Geography: Bengaluru" in md
     assert "Assurance state" not in md and "SUFFICIENT_WITH_CAVEATS" not in md
     assert "Method and run metadata" not in md and "Searches: 3/24" not in md

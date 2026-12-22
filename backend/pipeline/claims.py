@@ -18,6 +18,7 @@ from rapidfuzz import fuzz
 from backend.gateway import BudgetExceeded, CallMetrics, GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.llm import LLMRole
+from backend.pipeline.dates import lost_hedge
 from backend.pipeline.discover import STOP_WORDS
 from backend.pipeline.extract import rank_passages, slot_query_tokens
 from backend.store import repo
@@ -371,11 +372,15 @@ async def run_claims(
             if key in seen:
                 continue
             seen.add(key)
+            text = draft.text.strip()
+            if t.trusted_sources and lost_hedge(text, draft.quote):
+                # CL-36: the source hedged and the claim did not. The source's words are exact.
+                text = f'The source says: "{draft.quote.strip()}"'
             claim = repo.insert_claim(
                 conn,
                 run_id,
                 slot_id=claim_slot_id,
-                text=draft.text.strip(),
+                text=text,
                 quote=draft.quote,
                 passage_id=draft.passage_id,
                 round=round,

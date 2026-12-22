@@ -89,6 +89,10 @@ class GatewayResult(Generic[T]):
     metrics: CallMetrics
 
 
+REPORT_CHECK_PROMPT = "report_check.v1"
+REPORT_CHECK_CALLS = 9  # one per dimension, two for the summary, the rest for repeats
+
+
 class ToolGateway:
     def __init__(
         self,
@@ -141,11 +145,16 @@ class ToolGateway:
 
     # ------------------------------------------------------------ budgets
 
-    def _llm_limit(self, role: LLMRole) -> int:
-        """Calls this role may use up to: the last few are kept so the report can be written."""
+    def _llm_limit(self, role: LLMRole, prompt_id: str = "") -> int:
+        """Calls this role may use up to: the last few are kept so the report can be written and,
+        with trusted sources (CL-36), checked."""
         limit = self.budget.max_llm_calls
         if role is LLMRole.WRITER or not self.settings.thresholds.quality_v2:
             return limit
+        if self.settings.thresholds.trusted_sources:
+            if prompt_id == REPORT_CHECK_PROMPT:
+                return limit
+            return limit - min(LLM_MAX_ATTEMPTS + REPORT_CHECK_CALLS, limit // 10)
         return limit - min(LLM_MAX_ATTEMPTS, limit // 10)
 
     def elapsed(self) -> float:
@@ -392,7 +401,7 @@ class ToolGateway:
         last_error: Exception | None = None
         try:
             for _ in range(LLM_MAX_ATTEMPTS):
-                self._before("max_llm_calls", self._llm_calls, self._llm_limit(role))
+                self._before("max_llm_calls", self._llm_calls, self._llm_limit(role, prompt_id))
                 self._llm_calls += 1
                 op.validation_attempts += 1
                 raw = await self._llm_attempt(

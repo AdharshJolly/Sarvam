@@ -53,6 +53,7 @@ from backend.pipeline.plan import run_plan
 from backend.store import repo
 from backend.store.db import connect
 from backend.store.emit import Emitter
+from backend.synth.check import check_report
 from backend.synth.render import render_markdown, verify_citations
 from backend.synth.report_verify import allowed_numbers, verify_report
 from backend.synth.writer import eligible_claims, weak_claim_ids, write_draft
@@ -241,6 +242,14 @@ async def synthesize(
         allowed_numbers(run),
         weak_claims=weak_claim_ids(conn, claims) if settings.thresholds.trusted_sources else set(),
     )
+    if settings.thresholds.trusted_sources and result.degraded_reason is None:
+        verified, unjudged = await check_report(gateway, conn, verified, claims)
+        if unjudged:  # said openly: these statements passed only the citation and number checks
+            em.emit(
+                EventType.BUDGET_WARNING,
+                BudgetWarningPayload(limit="report_check_incomplete", used=unjudged, max=unjudged),
+                round=round,
+            )
     dropped = [*result.dropped, *verified.dropped]
     markdown = render_markdown(
         conn,
