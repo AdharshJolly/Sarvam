@@ -42,6 +42,8 @@ from contracts.models import (
 MAX_ATTACKS = 3
 MIN_RELEVANT_TO_STRENGTHEN = 3
 PASSAGES_PER_ATTACK = 6  # keeps a challenge to two verifier calls
+PASSAGES_FOUND = 6  # CL-32: from the pages found for the attack
+PASSAGES_HELD = 4  # CL-32: from everything else the run has read
 BATCH_SIZE = 5
 TOP_CLAIMS_PER_SLOT = 3
 
@@ -57,6 +59,18 @@ def outcome_by_rule(verdicts: list[Verdict]) -> ChallengeOutcome:
         return ChallengeOutcome.WEAKENED
     relevant = sum(1 for v in verdicts if v is not Verdict.IRRELEVANT)
     if relevant >= MIN_RELEVANT_TO_STRENGTHEN:
+        return ChallengeOutcome.STRENGTHENED
+    return ChallengeOutcome.UNRESOLVED
+
+
+def outcome_from_judged(verdicts: list[Verdict]) -> ChallengeOutcome:
+    """CL-32, for attacks judged against everything the run has read. Passages that contradict the
+    attack settle it in the conclusion's favour; a passage that partly backs the attack never does.
+    """
+    if any(v is Verdict.SUPPORTS for v in verdicts):
+        return ChallengeOutcome.WEAKENED
+    against = sum(v is Verdict.CONTRADICTS for v in verdicts)
+    if against >= 2 and against > sum(v is Verdict.PARTIAL for v in verdicts):
         return ChallengeOutcome.STRENGTHENED
     return ChallengeOutcome.UNRESOLVED
 
@@ -277,10 +291,14 @@ async def resolve_challenges(
     run_id: str,
     *,
     round: int,
+    whole_run: bool = False,
 ) -> list[Challenge]:
     """Assign the outcome of every challenge of `round` that has none, by rule, and emit
     `challenge.outcome`. A challenge whose verifier calls fail stays without an outcome (the round
-    is then not a completed challenge) unless a supporting verdict already decided it."""
+    is then not a completed challenge) unless a supporting verdict already decided it.
+
+    `whole_run` (CL-32) also judges the attack against the best-matching passages the run already
+    holds: a follow-up search often brings nothing on point while the answer is already stored."""
     pending = [
         c for c in repo.list_challenges(conn, run_id) if c.round == round and c.outcome is None
     ]
@@ -294,7 +312,14 @@ async def resolve_challenges(
         nonlocal fatal
         found = [p for s in sources if s.task_id in ch.followup_task_ids
                  for p in repo.list_passages(conn, s.id)]  # fmt: skip
-        chosen = rank_for_attack(found, f"{ch.attack} {ch.required_evidence}", PASSAGES_PER_ATTACK)
+        wanted_text = f"{ch.attack} {ch.required_evidence}"
+        if whole_run:
+            ids = {p.id for p in found}
+            held = [p for s in sources for p in repo.list_passages(conn, s.id) if p.id not in ids]
+            chosen = rank_for_attack(found, wanted_text, PASSAGES_FOUND)
+            chosen += rank_for_attack(held, wanted_text, PASSAGES_HELD)
+        else:
+            chosen = rank_for_attack(found, wanted_text, PASSAGES_PER_ATTACK)
         verdicts: list[Verdict] = []
         incomplete = False
         metrics_list: list[CallMetrics | None] = []
@@ -326,7 +351,7 @@ async def resolve_challenges(
             if seen != wanted:
                 incomplete = True  # the judge skipped a passage: do not conclude from a gap
             metrics_list.append(res.metrics)
-        outcome = outcome_by_rule(verdicts)
+        outcome = (outcome_from_judged if whole_run else outcome_by_rule)(verdicts)
         if incomplete and outcome is not ChallengeOutcome.WEAKENED:
             return ch, None, None
         return ch, outcome, metrics_list[0] if metrics_list else None

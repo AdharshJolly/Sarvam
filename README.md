@@ -109,6 +109,7 @@ Open <http://localhost:8000>. Set `SARVAM_PORT` to use a different host port. St
 | Variable                                                                                   | Purpose                                                                           |
 | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
 | `SARVAM_QUALITY_V2`                                                                        | `1` (default): two queries per slot, relevance checks, merged duplicate findings  |
+| `SARVAM_TRUSTED_SOURCES`                                                                   | `1` (default): a point is well supported only with an official, news, research or first-party source |
 | `SARVAM_MODE`                                                                              | `replay` (offline, default) or `live`                                             |
 | `SARVAM_LLM_PROVIDER`                                                                      | `openai`, `openrouter`, `groq`, or the base URL of any OpenAI-compatible endpoint |
 | `SARVAM_LLM_API_KEY`                                                                       | LLM provider key                                                                  |

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from backend.gateway import CallMetrics, GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.llm import LLMRole
+from backend.pipeline import trust
 from backend.store import repo
 from contracts.llm import ReportDraft, ReportDraftV2, ReportFindingDraft, ReportSectionDraft
 from contracts.models import Claim, Dimension, EvidenceSlot, Run, Source
@@ -77,12 +78,14 @@ def merge_duplicates(rows: list[dict]) -> list[dict]:
         if key in out:
             out[key].setdefault("same_as", []).append(row["id"])
             out[key]["source_tier"] = min(out[key]["source_tier"], row["source_tier"])
+            if row.get("evidence") == "strong":
+                out[key]["evidence"] = "strong"
         else:
             out[key] = dict(row)
     return list(out.values())
 
 
-def _gaps(conn: sqlite3.Connection, run_id: str) -> list[dict]:
+def _gaps(conn: sqlite3.Connection, run_id: str, *, why: bool = False) -> list[dict]:
     latest = max((c.round for c in repo.list_coverage(conn, run_id)), default=0)
     slots = {s.id: s for s in repo.list_slots(conn, run_id)}
     return [
@@ -90,6 +93,7 @@ def _gaps(conn: sqlite3.Connection, run_id: str) -> list[dict]:
             "slot": slots[c.slot_id].name,
             "state": c.state.value,
             "critical": slots[c.slot_id].critical,
+            **({"why": c.reason} if why else {}),
         }
         for c in repo.list_coverage(conn, run_id, round=latest)
         if c.state.value != "GREEN" and c.slot_id in slots
@@ -130,6 +134,24 @@ def clean_draft(
     return draft.model_copy(update=update), dropped
 
 
+def _challenge_rows(conn: sqlite3.Connection, run_id: str) -> list[dict]:
+    return [
+        {"attack": c.attack, "outcome": c.outcome.value if c.outcome else "not completed"}
+        for c in repo.list_challenges(conn, run_id)
+    ]
+
+
+def fill_open_questions(draft: ReportDraft, gaps: list[dict]) -> ReportDraft:
+    """The writer sometimes returns no open questions although points are still weak. Code then
+    lists the weakest points, critical ones first, so the reader always sees what to check."""
+    if getattr(draft, "open_questions", None) or not gaps:
+        return draft
+    worst = sorted(gaps, key=lambda g: (not g["critical"], g["state"] != "RED"))[:4]
+    return draft.model_copy(
+        update={"open_questions": [f"{g['slot']}: find a stronger source." for g in worst]}
+    )
+
+
 async def write_draft(
     gateway: ToolGateway,
     conn: sqlite3.Connection,
@@ -138,6 +160,7 @@ async def write_draft(
     *,
     wrap_up_note: str | None = None,
     v2: bool = False,
+    trusted: bool = False,
 ) -> WriterResult:
     slots = {s.id: s for s in repo.list_slots(conn, run.id)}
     dims = repo.list_dimensions(conn, run.id)
@@ -145,10 +168,14 @@ async def write_draft(
         return WriterResult(ReportDraft(decision_summary=NO_CLAIMS_SUMMARY), [], None)
     dim_name = {d.id: d.name for d in dims}
     tiers: dict[str, int] = {}
+    strong: dict[str, bool] = {}
     for c in claims:
         psg = repo.get_passage(conn, c.passage_id)
         src: Source | None = repo.get_source(conn, psg.source_id) if psg else None
         tiers[c.id] = src.authority_tier if src else 3
+        strong[c.id] = src is not None and trust.carries_weight(
+            src.source_type.value, src.authority_tier, src.domain, c.text
+        )
     payload = {
         "question": run.question,
         "scope": run.scope.model_dump(),
@@ -170,8 +197,13 @@ async def write_draft(
     prompt, schema = "writer.v1", ReportDraft
     if v2:
         prompt, schema = "writer.v2", ReportDraftV2
+        if trusted:
+            prompt = "writer.v3"
+            for row in payload["claims"]:
+                row["evidence"] = "strong" if strong[row["id"]] else "weak"
+            payload["challenges"] = _challenge_rows(conn, run.id)
         payload["claims"] = merge_duplicates(payload["claims"])
-        payload["gaps"] = _gaps(conn, run.id)
+        payload["gaps"] = _gaps(conn, run.id, why=trusted)
     try:
         res = await gateway.llm(LLMRole.WRITER, prompt, schema, payload)
     except GatewayError as exc:
@@ -184,4 +216,6 @@ async def write_draft(
             summary = f"{wrap_up_note} {summary}"
         return WriterResult(deterministic_draft(claims, slots, summary), [], None, reason)
     draft, dropped = clean_draft(res.value, claims, dims)
+    if v2 and trusted:
+        draft = fill_open_questions(draft, payload["gaps"])
     return WriterResult(draft, dropped, res.metrics)

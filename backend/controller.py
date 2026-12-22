@@ -122,6 +122,7 @@ def apply_replay_profile(settings: Settings, run: Run) -> tuple[Settings, Run]:
             "focused_queries": knobs.get("focused_queries", False),
             "cross_slot_min_overlap": knobs.get("cross_slot_min_overlap", 0),
             "quality_v2": knobs.get("quality_v2", False),
+            "trusted_sources": knobs.get("trusted_sources", False),
         }
     )
     settings = settings.model_copy(
@@ -218,7 +219,13 @@ async def synthesize(
     )
     claims = eligible_claims(conn, run.id)
     result = await write_draft(
-        gateway, conn, run, claims, wrap_up_note=note, v2=settings.thresholds.quality_v2
+        gateway,
+        conn,
+        run,
+        claims,
+        wrap_up_note=note,
+        v2=settings.thresholds.quality_v2,
+        trusted=settings.thresholds.trusted_sources,
     )
     verified = verify_report(
         result.draft,
@@ -308,7 +315,14 @@ async def run_research(
 
             async def resolve() -> None:
                 if round > 0:
-                    await resolve_challenges(gateway, conn, em, run_id, round=round)
+                    await resolve_challenges(
+                        gateway,
+                        conn,
+                        em,
+                        run_id,
+                        round=round,
+                        whole_run=settings.thresholds.trusted_sources,
+                    )
 
             async def analyze() -> None:
                 analyzed.add(round)  # set first: a budget error inside still computed coverage
@@ -366,6 +380,7 @@ async def run_research(
                 limit=capacity - len(attacks),
                 focused=settings.thresholds.focused_queries,
                 include_red=v2,
+                trusted=settings.thresholds.trusted_sources,
                 question=run.question,
             )
             em.emit(

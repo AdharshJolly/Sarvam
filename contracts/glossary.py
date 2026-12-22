@@ -223,9 +223,10 @@ GLOSSARY: dict[str, dict[str, GlossaryEntry]] = {
             "Do not rely on the figure without checking the conflict.",
         ),
         CertaintyLabel.SINGLE_ORIGIN.value: _e(
-            "Rests on one source",
-            "Only one independent origin backs this finding.",
-            "Find a second independent source before relying on it.",
+            "Limited evidence",
+            "Only one independent source, or only weak ones such as blogs and vendor pages, backs "
+            "this finding.",
+            "Find a second, stronger source before relying on it.",
         ),
         CertaintyLabel.ASSUMED.value: _e(
             "System inference",
@@ -430,7 +431,7 @@ GAP_CASES: list[dict] = [
         "origins": 2,
         "claims": 2,
         "conflicts": 0,
-        "reason": "the sources found only partly back this point, so it is partly supported",
+        "reason": "the sources found are too weak or only partly back this point, so it is partly supported",
     },
 ]
 
@@ -454,7 +455,7 @@ def gap_text(state: str, origins: int, claims: int, conflicts: int) -> GapText:
         why = "only one independent source"
         step = GLOSSARY["certainty"][CertaintyLabel.SINGLE_ORIGIN.value].next_step
     else:
-        why, step = "the sources found only partly back this point", cov.next_step
+        why, step = "the sources found are too weak or only partly back this point", cov.next_step
     return GapText(
         reason=f"{why}, so {'it is ' if state == 'AMBER' else 'there is '}{outcome}", next_step=step
     )

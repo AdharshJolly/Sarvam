@@ -64,6 +64,10 @@ class Thresholds(BaseModel):
     # CL-27: the quality pipeline: planned query pairs, topic relevance checks, provider text when
     # a fetch fails, relevance-ranked hits and a decision brief. Off replays older runs.
     quality_v2: bool = True
+    # CL-32: look for, prefer and require reputable sources (backend/pipeline/trust.py). Off here so
+    # that recordings and fixtures keep their behaviour; `Settings.from_env` turns it on.
+    trusted_sources: bool = False
+    trusted_results_per_query: int = 20  # a search costs one credit however many results it returns
     source_char_cap: int = 60_000  # 5.1
     queries_per_task: int = 2  # FR-04, CL-05
     results_per_query: int = 6  # CL-05
@@ -211,6 +215,8 @@ class Settings(BaseModel):
                     get("EXTRACTOR_MIN_OVERLAP", str(d.thresholds.extractor_min_overlap))
                 ),
                 quality_v2=get("QUALITY_V2", "1") in ("1", "true", "True"),
+                trusted_sources=get("TRUSTED_SOURCES", get("QUALITY_V2", "1"))
+                in ("1", "true", "True"),
                 followup_fetch_reserve=float(
                     get("FOLLOWUP_FETCH_RESERVE", str(d.thresholds.followup_fetch_reserve))
                 ),

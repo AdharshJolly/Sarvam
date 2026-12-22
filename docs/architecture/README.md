@@ -51,7 +51,7 @@ stop card says the challenge was not completed. The controller checks budgets be
 
 ## Iterative loop and stop controller
 
-- Coverage is rule-based per slot from independent-origin counts (RED / AMBER / GREEN), never an LLM score.
+- Coverage is rule-based per slot from independent-origin counts (RED / AMBER / GREEN), never an LLM score. With `trusted_sources` (CL-32) GREEN also needs one supporting source that carries weight for the claim: official, news, research, or a company about itself (`backend/pipeline/trust.py`).
 - Marginal gain = slots whose state improved in the last round; zero gain after a completed challenge round ends the run.
 - Final state (`SUFFICIENT`, `SUFFICIENT_WITH_CAVEATS`, `INSUFFICIENT`) is a pure function of coverage, conflicts and challenge outcomes, and is recomputed by a unit test for every stored run.
 - Hard limits (budget, timeout, user stop) take precedence and trigger wrap-up.

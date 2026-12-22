@@ -337,7 +337,11 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
                 },
             )
             for url, canonical in pinned:  # announced by DISCOVER (CL-20)
-                stype, tier, domain = classify(url)
+                stype, tier, domain = classify(
+                    url,
+                    run.question if settings.thresholds.trusted_sources else None,
+                    trusted=settings.thresholds.trusted_sources,
+                )
                 repo.insert_source(
                     conn,
                     run.id,

@@ -29,7 +29,7 @@ class FakeSearch:
         self.default = default or []
         self.calls: list[str] = []
 
-    async def search(self, query: str, *, max_results: int = 8) -> list[SearchHit]:
+    async def search(self, query: str, *, max_results: int = 8, **options: Any) -> list[SearchHit]:
         self.calls.append(query)
         out = self.script.get(query, self.default)
         if isinstance(out, Exception):
@@ -118,6 +118,8 @@ class FakeLLM:
         key = prompt_id
         if key not in self.script and key.endswith(".v2"):
             key = key[:-1] + "1"  # a v1 script also answers the v2 prompt (CL-27)
+        if key == "writer.v3" and key not in self.script:
+            key = "writer.v2" if "writer.v2" in self.script else "writer.v1"
         items = self.script.get(key)
         if not items:
             raise AssertionError(f"FakeLLM has no script for prompt {prompt_id!r}")

@@ -73,6 +73,7 @@ def manifest(settings: Settings, question: str, label: str) -> dict[str, object]
             "focused_queries": t.focused_queries,
             "cross_slot_min_overlap": t.cross_slot_min_overlap,
             "quality_v2": t.quality_v2,
+            "trusted_sources": t.trusted_sources,
             "budget": settings.budget.model_dump(),
         },
     }
@@ -94,7 +95,8 @@ def main() -> int:
     print(f"           at most {b.max_llm_calls} calls and about ${b.max_cost_usd:.2f}")
     print(f"pages      at most {b.max_fetches} fetched")
     print(f"time       wraps up at {b.max_wall_seconds_soft / 60:.0f} minutes")
-    print(f"pipeline   quality_v2={settings.thresholds.quality_v2}")
+    t = settings.thresholds
+    print(f"pipeline   quality_v2={t.quality_v2}, trusted_sources={t.trusted_sources}")
     if not args.approve:
         print("\nNothing was sent. Add --approve to run it.")
         return 0

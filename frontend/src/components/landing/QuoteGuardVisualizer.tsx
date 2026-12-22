@@ -104,11 +104,11 @@ export function QuoteGuardVisualizer() {
 
             {/* Simulated Generative Output with Warning Wireframe */}
             <div className="relative mt-4 rounded-lg border border-dashed border-bad-border bg-surface p-4">
-              <div className="absolute top-2 right-2 flex items-center gap-1 text-sm font-mono text-bad-fg">
+              <div className="mb-2 flex items-center gap-1 text-sm font-mono text-bad-fg">
                 <span className="h-1.5 w-1.5 rounded-full bg-bad-fg animate-ping" />
                 <span>NO BYTE PROOF</span>
               </div>
-              <p className="pr-16 text-sm font-medium leading-relaxed text-text">
+              <p className="text-sm font-medium leading-relaxed text-text">
                 &ldquo;{activeCase.aiOutput}&rdquo;
               </p>
               <div className="mt-3 flex items-center gap-2 border-t border-border-hairline pt-2 text-sm text-text-muted">

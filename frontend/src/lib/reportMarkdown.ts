@@ -123,7 +123,7 @@ export function unresolvedCitations(ids: string[], resolvable: Iterable<string>)
 const CERTAINTY_WORDS: Record<Certainty, string> = {
   supported: "backed by independent sources",
   contested: "sources disagree",
-  "single-origin": "rests on one source",
+  "single-origin": "limited evidence",
   assumed: "assumed",
 };
 

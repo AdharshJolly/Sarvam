@@ -49,6 +49,8 @@ class CoverageClaim:
     origin_established: bool  # the origin's method is not `none`
     verdict: str  # supports | partial | contradicts | irrelevant
     authority_tier: int
+    # CL-32: False when the source cannot vouch for this claim (a blog, a vendor, a report shop).
+    carries_weight: bool = True
 
 
 @dataclass(frozen=True)
@@ -110,6 +112,16 @@ def compute_cell(
             reason=(
                 f"{summary}, but {_plural(open_conflicts, 'open conflict')} between claims "
                 f"still need resolving.{weak_independence}"
+            ),
+            **counts,
+        )
+    if support_origins and not any(c.carries_weight for c in supports):
+        return CellResult(
+            slot.id,
+            CoverageState.AMBER,
+            reason=(
+                f"{summary}: only blogs, vendor or market-report pages support this slot; no "
+                f"official, news, research or first-party source does.{weak_independence}"
             ),
             **counts,
         )

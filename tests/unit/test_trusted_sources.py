@@ -1,0 +1,210 @@
+"""CL-32: reputable sources are recognised, searched for, preferred and required."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app import create_app
+from backend.gateway import GatewayError
+from backend.gateway.core import ToolGateway
+from backend.gateway.search import SearchHit
+from backend.intel.challenge import outcome_from_judged
+from backend.intel.coverage import CoverageClaim, CoverageSlot, compute_cell
+from backend.intel.place import place_of
+from backend.intel.stop import StopCell, final_decision
+from backend.pipeline import trust
+from backend.pipeline.discover import _Found, _rank_trusted, classify
+from backend.synth.writer import fill_open_questions
+from contracts.config import Settings, Thresholds
+from contracts.llm import ReportDraftV2
+from contracts.models import (
+    Budget,
+    Challenge,
+    ChallengeOutcome,
+    CoverageState,
+    FailureType,
+    Mode,
+    Scope,
+    SourceType,
+    TerminationReason,
+    Verdict,
+)
+from tests.support.corpus_run import corpus_deps
+from tests.support.fakes import FakeSearch
+from tests.support.m0 import read_events, runner_for, wait_for_status
+
+QUESTION = "Should a startup launch an electric scooter subscription service in Bengaluru in 2027?"
+
+
+@pytest.mark.parametrize(
+    ("url", "stype", "tier"),
+    [
+        ("https://www.deccanherald.com/a", SourceType.NEWS, 2),
+        ("https://www.weforum.org/a", SourceType.NEWS, 2),
+        ("https://iisc.ac.in/paper", SourceType.NEWS, 2),
+        ("https://evjagruthi.karnataka.gov.in/x", SourceType.REGULATOR, 1),
+        ("https://startup-movers.com/x", SourceType.UNKNOWN, 3),
+        ("https://datahorizzonresearch.com/x", SourceType.UNKNOWN, 3),
+        ("https://www.yulu.bike/pricing", SourceType.COMPANY_PRIMARY, 1),
+    ],
+)
+def test_sites_are_rated_by_who_publishes_them(url, stype, tier):
+    got = classify(url, f"{QUESTION} yulu monthly rental price", trusted=True)
+    assert got[:2] == (stype, tier)
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["marketintelo.com", "thereportcubes.com", "econmarketresearch.com", "markwideresearch.com"],
+)
+def test_report_shops_are_recognised_by_their_names(host):
+    assert trust.is_mill(host)
+
+
+@pytest.mark.parametrize(
+    "host", ["livemint.com", "yulu.bike", "marketplace.org", "researchgate.net"]
+)
+def test_ordinary_sites_are_not_called_report_shops(host):
+    assert not trust.is_mill(host)
+
+
+def test_a_company_page_vouches_for_the_company_but_not_for_the_market():
+    page = ("company_primary", 1, "bouncedaily.in")
+    assert trust.carries_weight(*page, "Bounce charges Rs 2,499 a month.")
+    assert not trust.carries_weight(*page, "Demand for scooter rentals grew 48% in Bengaluru.")
+    assert not trust.carries_weight("unknown", 3, "rentnhop.com", "Rental demand grew 48%.")
+    assert trust.carries_weight("news", 2, "thehindu.com", "Rental demand grew 48%.")
+
+
+def claim(n: int, weight: bool) -> CoverageClaim:
+    return CoverageClaim(f"C{n}", "D1S1", f"S{n}", f"O{n}", True, "supports", 3, weight)
+
+
+def test_many_blogs_are_not_enough_but_one_reputable_source_among_them_is():
+    slot = CoverageSlot("D1S1", "D1", "Demand", True, 2, False)
+    blogs = [claim(1, False), claim(2, False), claim(3, False)]
+    weak = compute_cell(slot, blogs, 0)
+    assert weak.state is CoverageState.AMBER and "only blogs" in weak.reason
+    assert compute_cell(slot, [*blogs, claim(4, True)], 0).state is CoverageState.GREEN
+
+
+def found(url: str, snippet: str) -> tuple:
+    stype, tier, host = classify(url, QUESTION, trusted=True)
+    hit = _Found(SearchHit(url, "", snippet), None, "scooter rental demand bengaluru")
+    return (tier, url, url, stype, host, hit)
+
+
+def test_ranking_prefers_relevant_newspapers_and_limits_unknown_sites():
+    good = "scooter rental demand bengaluru"
+    rows = [
+        found("https://vendor.example/1", good),
+        found("https://vendor.example/2", good),
+        found("https://vendor.example/3", good),
+        found("https://thehindu.com/rental", "scooter rental demand"),
+        found("https://reuters.com/other", "cricket results"),
+    ]
+    hosts = [c[4] for c in _rank_trusted(rows, lambda c: False, {})]
+    assert hosts == ["thehindu.com", "vendor.example", "reuters.com", "vendor.example"]
+    assert "vendor.example" not in [
+        c[4] for c in _rank_trusted(rows, lambda c: False, {"vendor.example": 2})
+    ]
+
+
+def test_trusted_search_covers_official_sites_of_the_place():
+    india = trust.trusted_domains(place_of(QUESTION, Scope()))
+    assert "*.gov.in" in india and "thehindu.com" in india
+    elsewhere = trust.trusted_domains(place_of("Is tea healthy?", Scope()))
+    assert "*.gov.in" not in elsewhere and "reuters.com" in elsewhere
+
+
+def test_search_options_reach_the_provider_and_the_recording_key_only_when_set(tmp_path):
+    class Spy(FakeSearch):
+        seen: list[dict] = []
+
+        async def search(self, query, *, max_results=8, **options):
+            self.seen.append(options)
+            return []
+
+    gw = ToolGateway(settings=Settings(env="test"), budget=Budget(), mode=Mode.LIVE, search=Spy())
+    asyncio.run(gw.search("plain"))
+    asyncio.run(gw.search("sites", include_domains=("a.org",), country="india"))
+    assert Spy.seen == [{}, {"include_domains": ["a.org"], "country": "india"}]
+
+
+@pytest.mark.parametrize(
+    ("verdicts", "want"),
+    [
+        (["contradicts", "contradicts", "irrelevant"], ChallengeOutcome.STRENGTHENED),
+        (["contradicts", "contradicts", "supports"], ChallengeOutcome.WEAKENED),
+        (["partial", "partial", "partial"], ChallengeOutcome.UNRESOLVED),
+        (["contradicts", "irrelevant"], ChallengeOutcome.UNRESOLVED),
+        ([], ChallengeOutcome.UNRESOLVED),
+    ],
+)
+def test_only_contradicting_evidence_defeats_an_attack(verdicts, want):
+    assert outcome_from_judged([Verdict(v) for v in verdicts]) is want
+
+
+def test_unsettled_challenges_are_stated():
+    cells = [StopCell("D1S1", "Demand", True, CoverageState.GREEN)]
+    ch = Challenge(
+        id="H1", run_id="R1", round=1, attack="x", target_slot="D1S1",
+        outcome=ChallengeOutcome.UNRESOLVED,
+    )  # fmt: skip
+    decision = final_decision(cells, 0, [ch], TerminationReason.CRITERIA_MET)
+    assert any("1 of 1 challenge(s) could not be settled" in c for c in decision.caveats)
+
+
+def test_open_questions_are_filled_from_the_weakest_points_when_the_writer_gives_none():
+    gaps = [
+        {"slot": "Theft", "state": "RED", "critical": False},
+        {"slot": "Permits", "state": "AMBER", "critical": True},
+    ]
+    empty = ReportDraftV2(decision_summary="s")
+    assert fill_open_questions(empty, gaps).open_questions[0].startswith("Permits")
+    asked = ReportDraftV2(decision_summary="s", open_questions=["Who pays?"])
+    assert fill_open_questions(asked, gaps).open_questions == ["Who pays?"]
+    assert fill_open_questions(empty, []).open_questions == []
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_the_whole_pipeline_runs_with_trusted_sources_on(tmp_path, refused):
+    """Second searches go to trusted sites; when the provider refuses the list, the same words are
+    searched on the open web and the run still completes."""
+    deps = corpus_deps()
+    inner = deps.search
+    limited: list[str] = []
+
+    class Search:
+        name = inner.name
+
+        async def search(self, query, *, max_results=8, include_domains=(), country=None):
+            assert country == "india"
+            if include_domains:
+                limited.append(query)
+                if refused:
+                    raise GatewayError(FailureType.BLOCKED, "bad domain list")
+            return await inner.search(query, max_results=max_results)
+
+    deps.search = Search()
+    settings = Settings(
+        env="test",
+        db_path=tmp_path / "t.db",
+        artifact_dir=tmp_path / "art",
+        llm_model_fast="f",
+        llm_model_strong="s",
+        thresholds=Thresholds(trusted_sources=True, sources_per_task=8),
+    )
+    with TestClient(create_app(settings, runner=runner_for(deps))) as client:
+        rid = client.post(
+            "/api/runs", json={"question": QUESTION, "budget": {"max_searches": 60}}
+        ).json()["id"]
+        summary = wait_for_status(client, rid)
+        state = client.get(f"/api/runs/{rid}/state").json()
+        events = read_events(client, rid)
+    assert summary["run"]["status"] == "completed"
+    assert limited and state["claims"]
+    assert any(e["type"] == "report.verified" for e in events)

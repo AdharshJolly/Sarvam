@@ -228,27 +228,38 @@ class ToolGateway:
         return targets
 
     async def _search_once(
-        self, name: str, provider: SearchProvider | None, query: str, max_results: int
+        self,
+        name: str,
+        provider: SearchProvider | None,
+        query: str,
+        max_results: int,
+        options: dict[str, Any],
     ) -> dict[str, Any]:
         async def live() -> dict[str, Any]:
             prov = self._need("search provider", provider)
             start = time.perf_counter()
-            hits = await prov.search(query, max_results=max_results)
+            hits = await prov.search(query, max_results=max_results, **options)
             return {
                 "hits": [asdict(h) for h in hits],
                 "latency_ms": int((time.perf_counter() - start) * 1000),
             }
 
-        key = {"provider": name, "query": query, "max_results": max_results}
+        # Options are part of the recording key only when set, so older recordings still match.
+        key = {"provider": name, "query": query, "max_results": max_results, **options}
         return await self._record("search", key, live)
 
     async def _search_with_backoff(
-        self, name: str, provider: SearchProvider | None, query: str, max_results: int
+        self,
+        name: str,
+        provider: SearchProvider | None,
+        query: str,
+        max_results: int,
+        options: dict[str, Any],
     ) -> dict[str, Any]:
         last: GatewayError | None = None
         for attempt in range(len(SEARCH_BACKOFF_SECONDS) + 1):
             try:
-                return await self._search_once(name, provider, query, max_results)
+                return await self._search_once(name, provider, query, max_results, options)
             except BudgetExceeded:
                 raise
             except GatewayError as exc:
@@ -270,13 +281,27 @@ class ToolGateway:
             return [(getattr(p, "name", type(p).__name__), p) for p in self._extra]
         return [(n, None) for n in self.settings.search_extra_providers]
 
-    async def search(self, query: str, *, max_results: int = 8) -> GatewayResult[list[SearchHit]]:
+    async def search(
+        self,
+        query: str,
+        *,
+        max_results: int = 8,
+        include_domains: tuple[str, ...] = (),
+        country: str | None = None,
+    ) -> GatewayResult[list[SearchHit]]:
         """One logical search: the primary (with backoff and fallback), then every extra provider.
 
         Hits are merged with the primary first and de-duplicated by URL. An extra provider that
         fails is recorded in `supplement_failures` and skipped; if the primary chain failed and no
         extra returned hits, the search is BLOCKED as before. Counts as one search in the budget.
+        `include_domains` limits the primary to those sites and `country` favours one country
+        (CL-32); extra providers get neither.
         """
+        options: dict[str, Any] = {}
+        if include_domains:
+            options["include_domains"] = list(include_domains)
+        if country:
+            options["country"] = country
         self._before("max_searches", self._searches, self.budget.max_searches)
         self._searches += 1
         last: GatewayError | None = None
@@ -284,7 +309,7 @@ class ToolGateway:
         metrics: CallMetrics | None = None
         for name, provider in self._search_targets():
             try:
-                raw = await self._search_with_backoff(name, provider, query, max_results)
+                raw = await self._search_with_backoff(name, provider, query, max_results, options)
             except GatewayError as exc:
                 last = exc
                 continue
@@ -294,7 +319,7 @@ class ToolGateway:
         seen = {h.url for h in hits}
         for name, provider in self._extra_targets():
             try:
-                raw = await self._search_with_backoff(name, provider, query, max_results)
+                raw = await self._search_with_backoff(name, provider, query, max_results, {})
             except GatewayError as exc:
                 self.supplement_failures.append((name, exc.failure))
                 continue

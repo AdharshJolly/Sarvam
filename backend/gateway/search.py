@@ -26,7 +26,10 @@ class SearchHit:
 class SearchProvider(Protocol):
     name: str
 
-    async def search(self, query: str, *, max_results: int = 8) -> list[SearchHit]: ...
+    async def search(self, query: str, *, max_results: int = 8) -> list[SearchHit]:
+        """Providers may also take `include_domains` and `country`; the gateway passes them only
+        when set."""
+        ...
 
 
 class TavilySearch:
@@ -48,8 +51,19 @@ class TavilySearch:
         self._on_call = on_call
         self._timeout = timeout
 
-    async def search(self, query: str, *, max_results: int = 8) -> list[SearchHit]:
+    async def search(
+        self,
+        query: str,
+        *,
+        max_results: int = 8,
+        include_domains: tuple[str, ...] = (),
+        country: str | None = None,
+    ) -> list[SearchHit]:
         payload = {"query": query, "max_results": max_results, "include_raw_content": True}
+        if include_domains:
+            payload["include_domains"] = list(include_domains)
+        if country:
+            payload["country"] = country
         headers = {"Authorization": f"Bearer {self._api_key}"}
         start = time.perf_counter()
         try:
@@ -101,8 +115,17 @@ class ExaSearch:
         self._on_call = on_call
         self._timeout = timeout
 
-    async def search(self, query: str, *, max_results: int = 8) -> list[SearchHit]:
+    async def search(
+        self,
+        query: str,
+        *,
+        max_results: int = 8,
+        include_domains: tuple[str, ...] = (),
+        country: str | None = None,
+    ) -> list[SearchHit]:
         payload = {"query": query, "numResults": max_results, "contents": {"text": True}}
+        if include_domains:
+            payload["includeDomains"] = list(include_domains)
         headers = {"x-api-key": self._api_key}
         start = time.perf_counter()
         try:
@@ -169,7 +192,14 @@ class OpenAlexSearch:
         self._on_call = on_call
         self._timeout = timeout
 
-    async def search(self, query: str, *, max_results: int = 8) -> list[SearchHit]:
+    async def search(
+        self,
+        query: str,
+        *,
+        max_results: int = 8,
+        include_domains: tuple[str, ...] = (),
+        country: str | None = None,
+    ) -> list[SearchHit]:
         params = {"search": query, "per-page": str(max_results)}
         if self._api_key:
             params["api_key"] = self._api_key

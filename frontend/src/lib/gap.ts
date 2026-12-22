@@ -32,7 +32,7 @@ export function gapText(
     why = "only one independent source";
     step = GLOSSARY.certainty["single-origin"].next_step;
   } else {
-    why = "the sources found only partly back this point";
+    why = "the sources found are too weak or only partly back this point";
     step = cov.next_step;
   }
   return {

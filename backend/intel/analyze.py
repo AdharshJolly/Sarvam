@@ -36,6 +36,7 @@ from backend.intel.keys import id_number
 from backend.intel.numeric import normalize_value
 from backend.intel.origins import ClaimFact, OriginInput
 from backend.intel.place import place_of
+from backend.pipeline import trust
 from backend.store import repo
 from backend.store.emit import Emitter
 from contracts.config import Settings
@@ -400,7 +401,9 @@ def _coverage_slots(conn: sqlite3.Connection, run_id: str) -> list[CoverageSlot]
     ]
 
 
-def coverage_claims(conn: sqlite3.Connection, run_id: str) -> list[CoverageClaim]:
+def coverage_claims(
+    conn: sqlite3.Connection, run_id: str, *, trusted: bool = False
+) -> list[CoverageClaim]:
     """Every claim that has a verdict (rejected ones too, so a RED reason can say what happened),
     placed on the origin of its source."""
     origins = {o.id: o for o in repo.list_origins(conn, run_id)}
@@ -422,13 +425,17 @@ def coverage_claims(conn: sqlite3.Connection, run_id: str) -> list[CoverageClaim
                 origin_established=origin is not None and origin.method.value != "none",
                 verdict=link.verdict.value,
                 authority_tier=source.authority_tier,
+                carries_weight=not trusted
+                or trust.carries_weight(
+                    source.source_type.value, source.authority_tier, source.domain, c.text
+                ),
             )
         )
     return out
 
 
 def compute_run_coverage(
-    conn: sqlite3.Connection, run_id: str
+    conn: sqlite3.Connection, run_id: str, *, trusted: bool = False
 ) -> tuple[list[CellResult], list[RollupResult]]:
     slots = _coverage_slots(conn, run_id)
     dims = [CoverageDimension(d.id, d.name) for d in repo.list_dimensions(conn, run_id)]
@@ -436,17 +443,22 @@ def compute_run_coverage(
     for c in repo.list_conflicts(conn, run_id):
         if c.status is ConflictStatus.OPEN:
             open_by_slot[c.slot_id] = open_by_slot.get(c.slot_id, 0) + 1
-    cells = compute_coverage(slots, coverage_claims(conn, run_id), open_by_slot)
+    cells = compute_coverage(slots, coverage_claims(conn, run_id, trusted=trusted), open_by_slot)
     rollups = rollup_dimensions(dims, slots, {c.slot_id: c.state for c in cells})
     return cells, rollups
 
 
 def update_coverage(
-    conn: sqlite3.Connection, em: Emitter, run_id: str, *, round: int = 0
+    conn: sqlite3.Connection,
+    em: Emitter,
+    run_id: str,
+    *,
+    round: int = 0,
+    trusted: bool = False,
 ) -> tuple[list[CoverageCell], list[DimensionRollup]]:
     """Recompute the round's coverage matrix and dimension rollups; store and emit
     `coverage.updated` only when something changed since the last pass."""
-    results, roll = compute_run_coverage(conn, run_id)
+    results, roll = compute_run_coverage(conn, run_id, trusted=trusted)
     rows = [
         {
             "slot_id": r.slot_id,
@@ -496,13 +508,14 @@ def create_gap_tasks(
     focused: bool = False,
     question: str = "",
     include_red: bool = False,
+    trusted: bool = False,
 ) -> list[Task]:
     """Store one follow-up task per critical slot that is not GREEN (FR-14). The tasks are
     `pending`, kind `gap`, in `round`; DISCOVER picks them up like any other task. With `limit`
     (what the search budget can still pay for) RED slots come first, then AMBER, in slot order.
     `focused` (CL-23) builds the queries from each slot's initial search query and the question's
     place."""
-    cells, _ = compute_run_coverage(conn, run_id)
+    cells, _ = compute_run_coverage(conn, run_id, trusted=trusted)
     slots = _coverage_slots(conn, run_id)
     attributes = {s.id: s.attributes for s in repo.list_slots(conn, run_id)}
     queries: dict[str, list[str]] = {}
@@ -559,7 +572,9 @@ async def run_analyze(
         await update_conflicts(gateway, conn, em, settings, run_id, round=round, explain=explain)
     except GatewayError as exc:  # budget limit or provider outage: still score what is stored
         failure = exc
-    result = update_coverage(conn, em, run_id, round=round)
+    result = update_coverage(
+        conn, em, run_id, round=round, trusted=settings.thresholds.trusted_sources
+    )
     if failure is not None:
         raise failure
     return result

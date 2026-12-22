@@ -131,6 +131,11 @@ def final_decision(
             "Rests only on blogs, vendor or market-report pages (no official, news or "
             f"first-party source): {', '.join(weak)}."
         )
+    unsettled = sum(c.outcome is ChallengeOutcome.UNRESOLVED for c in challenges)
+    if unsettled:
+        caveats.append(
+            f"{unsettled} of {len(challenges)} challenge(s) could not be settled either way."
+        )
     if not met:
         red = [c.name for c in critical if c.state is CoverageState.RED]
         amber = [c.name for c in critical if c.state is CoverageState.AMBER]

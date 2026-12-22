@@ -71,3 +71,4 @@ desktop.ini
 
 # ---- Graphify (generated index; regenerate with `make graph`) ----
 graphify-out/
+*.pre-visuals-bak

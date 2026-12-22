@@ -228,9 +228,9 @@ export const GLOSSARY = {
       "next_step": "Do not rely on the figure without checking the conflict."
     },
     "single-origin": {
-      "label": "Rests on one source",
-      "meaning": "Only one independent origin backs this finding.",
-      "next_step": "Find a second independent source before relying on it."
+      "label": "Limited evidence",
+      "meaning": "Only one independent source, or only weak ones such as blogs and vendor pages, backs this finding.",
+      "next_step": "Find a second, stronger source before relying on it."
     },
     "assumed": {
       "label": "System inference",
@@ -477,7 +477,7 @@ export const GAP_CASES = [
     "origins": 2,
     "claims": 2,
     "conflicts": 0,
-    "reason": "the sources found only partly back this point, so it is partly supported"
+    "reason": "the sources found are too weak or only partly back this point, so it is partly supported"
   }
 ] as const;
 

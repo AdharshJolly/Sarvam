@@ -16,6 +16,7 @@ from backend.gateway import BudgetExceeded, CallMetrics, GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.search import SearchHit
 from backend.intel.place import Place, place_of
+from backend.pipeline import trust
 from backend.store import repo
 from backend.store.emit import Emitter
 from contracts.config import Settings
@@ -25,7 +26,7 @@ from contracts.events import (
     SourceFoundPayload,
     TaskStartedPayload,
 )
-from contracts.models import EvidenceSlot, FailureType, Phase, Scope, SourceType, Task
+from contracts.models import EvidenceSlot, FailureType, Phase, Scope, SourceType, Task, TaskKind
 
 TRACKING_PARAMS = {"gclid", "fbclid", "ref", "mc_cid", "mc_eid"}
 DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -116,12 +117,15 @@ def _host_in(host: str, domains: tuple[str, ...] | set[str]) -> bool:
     return any(host == d or host.endswith("." + d) for d in domains)
 
 
-def classify(url: str, context: str | None = None) -> tuple[SourceType, int, str]:
+def classify(
+    url: str, context: str | None = None, *, trusted: bool = False
+) -> tuple[SourceType, int, str]:
     """(source_type, authority_tier, domain) by rule, no LLM. Lists are starters.
 
     With `context` (v2, CL-27: the question and the search query) a `/pricing` or `/about` path is
     a company's own page only when its domain names a company the research is asking about; any
-    site can have an "about" page.
+    site can have an "about" page. `trusted` (CL-32) uses the longer lists in `trust.py`, and a
+    company must be named by a real name, not by a generic word of the question.
     """
     parts = urlsplit(url)
     host = (parts.hostname or "").lower().removeprefix("www.")
@@ -133,6 +137,8 @@ def classify(url: str, context: str | None = None) -> tuple[SourceType, int, str
     is_gov = "gov" in host.split(".")  # ftc.gov, gov.uk, sebi.gov.in, x.gov.au
     if _host_in(host, REGULATOR_HOSTS) or host.endswith(REGULATOR_SUFFIXES) or is_gov:
         return SourceType.REGULATOR, 1, host
+    if trusted and trust.is_reputable(host):
+        return SourceType.NEWS, 2, host
     if _host_in(host, NEWS_DOMAINS) or _host_in(host, REPORT_DOMAINS):
         return SourceType.NEWS, 2, host
     if _host_in(host, BLOG_DOMAINS) or "forum" in path:
@@ -142,7 +148,9 @@ def classify(url: str, context: str | None = None) -> tuple[SourceType, int, str
             return SourceType.NEWS, 2, host
         if _host_in(host, SOCIAL_DOMAINS):
             return SourceType.BLOG, 3, host
-        if _is_named_company(host, context):
+        if trusted and (trust.is_mill(host) or is_aggregator(url) or _host_in(host, REPORT_MILLS)):
+            return SourceType.UNKNOWN, 3, host
+        if (trust.searched_company if trusted else _is_named_company)(host, context):
             return SourceType.COMPANY_PRIMARY, 1, host
         return SourceType.UNKNOWN, 3, host
     if any(word in re.split(r"[/\-_.]", path) for word in COMPANY_PATH_WORDS):
@@ -301,14 +309,39 @@ async def run_discover(
             round=round,
         )
 
+    weak_slots = {
+        c.slot_id
+        for c in (repo.list_coverage(conn, run_id, round=round - 1) if round else [])
+        if c.independent_origins > 0
+    }
+    country = trust.search_country(place)
+    domains = trust.trusted_domains(place)
+
+    async def trusted_search(task: Task, index: int, query: str):
+        """CL-32: one search of a pair (and the follow-up of a slot that has only thin evidence)
+        looks at official sites, newspapers and institutes only; the other searches the open web.
+        If the provider refuses the site list, the same words go to the open web instead."""
+        wide = {"max_results": t.trusted_results_per_query, "country": country}
+        only = index == 1 or (task.kind is TaskKind.GAP and task.slot_id in weak_slots)
+        if only:
+            try:
+                return await gateway.search(query, include_domains=domains, **wide)
+            except BudgetExceeded:
+                raise
+            except GatewayError:
+                pass
+        return await gateway.search(query, **wide)
+
     async def search(task: Task) -> list:
         queries = queries_for(
             task, slots.get(task.slot_id), scope, t.queries_per_task, place_names, t.quality_v2
         )
-        return await asyncio.gather(
-            *(gateway.search(q, max_results=t.results_per_query) for q in queries),
-            return_exceptions=True,
+        calls = (
+            [trusted_search(task, i, q) for i, q in enumerate(queries)]
+            if t.trusted_sources
+            else [gateway.search(q, max_results=t.results_per_query) for q in queries]
         )
+        return await asyncio.gather(*calls, return_exceptions=True)
 
     def persist(task: Task, results: list) -> None:
         nonlocal budget_error, stored
@@ -411,6 +444,46 @@ def _rank_v2(candidates: list[tuple], local) -> list[tuple]:
     return first + repeat
 
 
+MAX_WEAK_PAGES_PER_SITE = 2
+
+
+def _rank_trusted(candidates: list[tuple], local, stored: dict[str, int]) -> list[tuple]:
+    """CL-32 order: relevance, authority and place add up, so a relevant newspaper or government
+    page beats a slightly better-matching vendor blog, and an off-topic one does not. Report mills
+    and social pages go last. One site supplies one page per task while others are available, and an
+    unknown site at most two pages per run (`stored` counts what the run already has)."""
+
+    def score(c: tuple) -> float:
+        tier, _, url, _, host, item = c
+        match = relevance(item.hit, item.query)
+        weak = (
+            is_aggregator(url)
+            or _host_in(host, REPORT_MILLS)
+            or _host_in(host, SOCIAL_DOMAINS)
+            or trust.is_mill(host)
+        )
+        return (
+            match
+            + (0.35 if tier <= 2 else 0.0)
+            + (0.25 if local(c) else 0.0)
+            - (0.5 if match < 0.35 else 0.0)
+            - (1.0 if weak else 0.0)
+        )
+
+    first: list[tuple] = []
+    repeat: list[tuple] = []
+    seen = dict(stored)
+    here: set[str] = set()
+    for c in sorted(candidates, key=lambda c: (-score(c), c[0])):
+        host = c[4]
+        if c[0] > 2 and seen.get(host, 0) >= MAX_WEAK_PAGES_PER_SITE:
+            continue
+        (repeat if host in here else first).append(c)
+        here.add(host)
+        seen[host] = seen.get(host, 0) + 1
+    return first + repeat
+
+
 def _store_sources(
     conn: sqlite3.Connection,
     em: Emitter,
@@ -432,7 +505,11 @@ def _store_sources(
         if canonical in seen or repo.source_exists(conn, run_id, canonical):
             continue  # duplicates are dropped (per run)
         seen.add(canonical)
-        stype, tier, domain = classify(item.hit.url, f"{question} {item.query}" if v2 else None)
+        stype, tier, domain = classify(
+            item.hit.url,
+            f"{question} {item.query}" if v2 else None,
+            trusted=settings.thresholds.trusted_sources,
+        )
         candidates.append((tier, canonical, item.hit.url, stype, domain, item))
     # Stable: hits about the question's place first (CL-23, when `place` is given), then
     # authority tier, aggregators last within a tier, then provider order.
@@ -442,7 +519,13 @@ def _store_sources(
         hit = c[5].hit
         return place is not None and place.is_local(hit.url, f"{hit.title} {hit.snippet}")
 
-    if v2:
+    if v2 and settings.thresholds.trusted_sources:
+        stored: dict[str, int] = {}
+        for s in repo.list_sources(conn, run_id):
+            stored[s.domain] = stored.get(s.domain, 0) + 1
+        candidates = _rank_trusted(candidates, local, stored)
+        candidates = candidates[: settings.thresholds.sources_per_task]
+    elif v2:
         candidates = _rank_v2(candidates, local)[: settings.thresholds.sources_per_task]
     else:
         candidates.sort(key=lambda c: (not local(c), c[0], demote and is_aggregator(c[2])))
