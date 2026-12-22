@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from backend.gateway.core import ToolGateway
+from backend.gateway.llm import LLMRole
 from backend.gateway.search import SearchHit
+from backend.intel.conflicts import ConflictClaim, detect_conflicts
 from backend.intel.stop import StopCell, final_decision
 from backend.intel.verify import apply_relevance
 from backend.pipeline.discover import classify, queries_for, relevance
@@ -169,3 +171,44 @@ def test_a_finished_run_stops_counting_time():
     gateway.finish()
     now[0] = 500.0
     assert gateway.elapsed() == 12.0
+
+
+def _value(claim_id: str, quote: str, value: float) -> ConflictClaim:
+    return ConflictClaim(
+        claim_id,
+        "D1S1",
+        "swap",
+        "cost",
+        value,
+        "INR",
+        None,
+        quote,
+        "t",
+        "P1",
+        "S1",
+        "news",
+        2,
+        "example.org",
+        None,
+        "supports",
+    )
+
+
+def test_the_two_ends_of_a_range_are_not_a_disagreement():
+    ends = [_value("C1", "about Rs 1.2 to 1.5 per km", 1.2), _value("C2", "Rs 1.2 to 1.5", 1.5)]
+    assert detect_conflicts(ends, skip_ranges=True) == []
+    assert len(detect_conflicts(ends)) == 1
+    apart = [_value("C1", "it costs Rs 1.2 per km", 1.2), _value("C2", "we pay Rs 1.5", 1.5)]
+    assert len(detect_conflicts(apart, skip_ranges=True)) == 1
+
+
+def test_the_writer_keeps_calls_the_research_stages_cannot_spend():
+    gateway = ToolGateway(settings=Settings(), budget=Budget(max_llm_calls=150), mode=Mode.LIVE)
+    assert gateway._llm_limit(LLMRole.EXTRACTOR) == 147
+    assert gateway._llm_limit(LLMRole.WRITER) == 150
+
+
+def test_the_quality_pipeline_batches_extraction_unless_told_otherwise():
+    assert Settings.from_env({}).extractor_batch_size == 3
+    assert Settings.from_env({"SARVAM_QUALITY_V2": "0"}).extractor_batch_size == 1
+    assert Settings.from_env({"SARVAM_EXTRACTOR_BATCH_SIZE": "2"}).extractor_batch_size == 2

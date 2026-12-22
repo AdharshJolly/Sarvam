@@ -18,6 +18,7 @@ Two kinds of finding come out:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from backend.intel.keys import entities_match, id_number, norm_attribute
@@ -134,11 +135,24 @@ def _unit_trap_explanation(
     )
 
 
+def _is_a_range(a: ConflictClaim, b: ConflictClaim) -> bool:
+    """One source, and one of its quotes states both values: "Rs 1.2 to 1.5 per km"."""
+    if a.source_id != b.source_id or a.value_num is None or b.value_num is None:
+        return False
+    both = {f"{a.value_num:g}", f"{b.value_num:g}"}
+    return any(
+        both <= {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", q)}
+        for q in (a.quote, b.quote)
+    )
+
+
 def detect_conflicts(
-    claims: list[ConflictClaim], tolerance: float = 0.15
+    claims: list[ConflictClaim], tolerance: float = 0.15, *, skip_ranges: bool = False
 ) -> list[ConflictCandidate]:
     """All conflict candidates among `claims` (see module docstring). Claims that cannot be
-    compared (no value, no attribute, different units or periods) are ignored, never dropped."""
+    compared (no value, no attribute, different units or periods) are ignored, never dropped.
+
+    With `skip_ranges`, the two ends of a range one source quotes are not a disagreement."""
     by_key: dict[tuple, list[_Normalised]] = {}
     for c in claims:
         attr = norm_attribute(c.attribute)
@@ -157,6 +171,8 @@ def detect_conflicts(
             for i in range(len(positions)):
                 for j in range(i + 1, len(positions)):
                     a, b = reps[i], reps[j]
+                    if skip_ranges and _is_a_range(a.claim, b.claim):
+                        continue
                     lo, hi = sorted((a, b), key=lambda r: id_number(r.claim.id))
                     out.append(
                         ConflictCandidate(

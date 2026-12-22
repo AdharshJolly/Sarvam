@@ -119,7 +119,8 @@ def test_default_batch_size_is_one_and_keeps_the_single_slot_payload(tmp_path):
 
 def test_batch_size_env_parsing():
     assert Settings.from_env({"SARVAM_EXTRACTOR_BATCH_SIZE": "3"}).extractor_batch_size == 3
-    assert Settings.from_env({}).extractor_batch_size == 1
+    assert Settings.from_env({}).extractor_batch_size == 3
+    assert Settings.from_env({"SARVAM_QUALITY_V2": "0"}).extractor_batch_size == 1
     with pytest.raises(ValueError):
         Settings.from_env({"SARVAM_EXTRACTOR_BATCH_SIZE": "0"})
 

@@ -269,7 +269,11 @@ async def update_conflicts(
     """
     claims = conflict_claims(conn, run_id)
     by_id = {c.id: c for c in claims}
-    candidates = detect_conflicts(claims, settings.thresholds.conflict_tolerance)
+    candidates = detect_conflicts(
+        claims,
+        settings.thresholds.conflict_tolerance,
+        skip_ranges=settings.thresholds.quality_v2,
+    )
     existing = repo.list_conflicts(conn, run_id)
 
     resolved: list[_Resolved] = []

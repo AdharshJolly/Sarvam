@@ -195,7 +195,14 @@ class Settings(BaseModel):
             llm_compact_json=get("LLM_COMPACT_JSON", "1" if d.llm_compact_json else "0")
             in ("1", "true", "True"),
             verifier_batch_size=int(get("VERIFIER_BATCH_SIZE", str(d.verifier_batch_size))),
-            extractor_batch_size=int(get("EXTRACTOR_BATCH_SIZE", str(d.extractor_batch_size))),
+            # CL-30: one call per (page, topic) spent 122 of 150 calls in a live run, so the
+            # quality pipeline batches a page's topics into one call unless told otherwise.
+            extractor_batch_size=int(
+                get(
+                    "EXTRACTOR_BATCH_SIZE",
+                    "3" if get("QUALITY_V2", "1") in ("1", "true", "True") else "1",
+                )
+            ),
             thresholds=Thresholds(
                 passages_per_slot_source=int(
                     get("PASSAGES_PER_SLOT", str(d.thresholds.passages_per_slot_source))

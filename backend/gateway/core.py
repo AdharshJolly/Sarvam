@@ -141,6 +141,13 @@ class ToolGateway:
 
     # ------------------------------------------------------------ budgets
 
+    def _llm_limit(self, role: LLMRole) -> int:
+        """Calls this role may use up to: the last few are kept so the report can be written."""
+        limit = self.budget.max_llm_calls
+        if role is LLMRole.WRITER or not self.settings.thresholds.quality_v2:
+            return limit
+        return limit - min(LLM_MAX_ATTEMPTS, limit // 10)
+
     def elapsed(self) -> float:
         return (self._finished or self._clock()) - self._started
 
@@ -360,7 +367,7 @@ class ToolGateway:
         last_error: Exception | None = None
         try:
             for _ in range(LLM_MAX_ATTEMPTS):
-                self._before("max_llm_calls", self._llm_calls, self.budget.max_llm_calls)
+                self._before("max_llm_calls", self._llm_calls, self._llm_limit(role))
                 self._llm_calls += 1
                 op.validation_attempts += 1
                 raw = await self._llm_attempt(

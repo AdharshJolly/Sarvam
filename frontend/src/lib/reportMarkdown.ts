@@ -119,3 +119,18 @@ export function unresolvedCitations(ids: string[], resolvable: Iterable<string>)
   const ok = new Set(resolvable);
   return ids.filter((id) => !ok.has(id));
 }
+
+const CERTAINTY_WORDS: Record<Certainty, string> = {
+  supported: "backed by independent sources",
+  contested: "sources disagree",
+  "single-origin": "rests on one source",
+  assumed: "assumed",
+};
+
+/** The report as a file to read elsewhere: certainty markers become words. */
+export function readableMarkdown(markdown: string): string {
+  return markdown.replace(/\{\{certainty:([^}]*)\}\}/g, (_, v: string) => {
+    const words = CERTAINTY_WORDS[v.trim() as Certainty];
+    return words ? `(${words})` : "";
+  });
+}
