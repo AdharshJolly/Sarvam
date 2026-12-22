@@ -205,7 +205,7 @@ export function StopCard({
       </div>
 
       {/* Top Details Row */}
-      <div className="grid gap-6 p-5 sm:p-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 p-5 sm:p-6 md:grid-cols-2">
         {/* Column 1: Why the research stopped */}
         <section aria-labelledby="stop-why" className="space-y-2">
           <h3 id="stop-why" className="font-mono text-sm tracking-wider uppercase text-text-muted">
@@ -271,7 +271,7 @@ export function StopCard({
       </div>
 
       {/* Bottom Details Row: What is missing & Challenges */}
-      <div className="border-t border-border-hairline p-5 sm:p-6 grid gap-6 md:grid-cols-2">
+      <div className="border-t border-border-hairline p-5 sm:p-6 grid grid-cols-1 gap-6 md:grid-cols-2">
         <section aria-labelledby="stop-missing" className="space-y-2">
           <h3 id="stop-missing" className="font-mono text-sm tracking-wider uppercase text-text-muted">
             What is missing

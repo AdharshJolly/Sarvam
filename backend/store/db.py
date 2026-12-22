@@ -8,7 +8,9 @@ change-log row; an unknown version fails loudly instead of guessing.
 from __future__ import annotations
 
 import sqlite3
+import threading
 from pathlib import Path
+from typing import Any
 
 SCHEMA_VERSION = 5
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
@@ -29,6 +31,43 @@ def connect(db_path: str | Path) -> sqlite3.Connection:
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA busy_timeout=5000")
     return conn
+
+
+class ThreadLocalConnection:
+    """One SQLite connection per thread, used like a single connection.
+
+    Web requests run in a thread pool; one `sqlite3.Connection` shared between them fails with
+    InterfaceError when two statements overlap.
+    """
+
+    def __init__(self, db_path: str | Path) -> None:
+        self._path = db_path
+        self._local = threading.local()
+        self._all: list[sqlite3.Connection] = []
+        self._lock = threading.Lock()
+
+    def _connection(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = self._local.conn = connect(self._path)
+            with self._lock:
+                self._all.append(conn)
+        return conn
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._connection(), name)
+
+    def __enter__(self) -> sqlite3.Connection:
+        return self._connection().__enter__()
+
+    def __exit__(self, *exc: Any) -> Any:
+        return self._connection().__exit__(*exc)
+
+    def close(self) -> None:
+        with self._lock:
+            for conn in self._all:
+                conn.close()
+            self._all.clear()
 
 
 # (table, column, DDL) for columns added after schema v1; applied to older databases (B-36, B-37).

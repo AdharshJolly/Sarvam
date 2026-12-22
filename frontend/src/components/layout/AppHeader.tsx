@@ -64,7 +64,7 @@ export function AppHeader({
 
       {/* Center: In Between Navigation or Active Run Question */}
       {question ? (
-        <Tooltip text={question} className="min-w-0 max-w-full flex-1 sm:max-w-xl mx-auto px-4" focusable>
+        <Tooltip text={question} className="max-sm:hidden min-w-0 max-w-full flex-1 sm:max-w-xl mx-auto px-4" focusable>
           <h1 className="min-w-0 truncate text-sm font-medium text-text text-center">{question}</h1>
         </Tooltip>
       ) : (
@@ -72,9 +72,9 @@ export function AppHeader({
       )}
 
       {/* Right: User Auth & Workspace controls */}
-      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
         {user ? (
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 max-md:hidden">
             <a
               href="#/workspace"
               className="text-sm font-medium text-text-muted hover:text-text transition-colors px-2 py-1 rounded"
@@ -141,7 +141,7 @@ export function AppHeader({
             </a>
             <a
               href="#/account"
-              className="text-sm text-text-muted hover:text-text px-2 py-0.5 rounded border border-border-hairline hover:bg-surface transition-colors"
+              className="max-md:hidden text-sm text-text-muted hover:text-text px-2 py-0.5 rounded border border-border-hairline hover:bg-surface transition-colors"
             >
               Account
             </a>

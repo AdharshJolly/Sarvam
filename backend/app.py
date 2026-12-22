@@ -30,7 +30,7 @@ from backend.controller import RunHandle, run_research
 from backend.pipeline.claims import locate_quote
 from backend.pipeline.discover import classify, pinned_sources
 from backend.store import repo
-from backend.store.db import connect, init_db
+from backend.store.db import ThreadLocalConnection, connect, init_db
 from backend.store.emit import Emitter
 from backend.store.events import append_event, read_events
 from contracts.config import Settings
@@ -83,8 +83,10 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        conn = init_db(settings.db_path)
-        _fail_stale_runs(conn)
+        init = init_db(settings.db_path)
+        _fail_stale_runs(init)
+        init.close()
+        conn = ThreadLocalConnection(settings.db_path)
         app.state.db = conn
         try:
             yield
