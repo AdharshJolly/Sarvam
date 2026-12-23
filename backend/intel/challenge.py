@@ -75,7 +75,8 @@ class Vote:
 
 def outcome_from_judged(votes: list[Vote]) -> ChallengeOutcome:
     """CL-32, for attacks judged against everything the run has read. Sources that contradict the
-    attack settle it in the conclusion's favour; one that partly backs the attack never does.
+    attack settle it in the conclusion's favour if one of them can vouch; one that partly backs the
+    attack never does.
 
     Sources are counted, not passages, so one long page cannot outvote the rest. A source that backs
     the attack weakens the conclusion. Only a real disagreement lifts that to "unresolved" (CL-37):
@@ -87,11 +88,11 @@ def outcome_from_judged(votes: list[Vote]) -> ChallengeOutcome:
 
     backing = saying(Verdict.SUPPORTS)
     against = {k: v for k, v in saying(Verdict.CONTRADICTS).items() if k not in backing}
+    vouched = sum(against.values())
     if backing:
-        vouched = sum(against.values())
         disagree = len(against) >= len(backing) and vouched >= max(1, sum(backing.values()))
         return ChallengeOutcome.UNRESOLVED if disagree else ChallengeOutcome.WEAKENED
-    if len(against) >= 2 and len(against) > len(saying(Verdict.PARTIAL)):
+    if vouched and len(against) >= 2 and len(against) > len(saying(Verdict.PARTIAL)):
         return ChallengeOutcome.STRENGTHENED
     return ChallengeOutcome.UNRESOLVED
 

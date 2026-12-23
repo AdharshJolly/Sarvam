@@ -287,6 +287,12 @@ def test_weak_pages_cannot_cancel_a_source_that_backs_the_attack():
     assert outcome(("blog", False, "supports"), *blogs) == "weakened"
 
 
+def test_weak_pages_alone_cannot_defeat_an_attack():
+    blogs = [(f"blog{i}", False, "contradicts") for i in range(5)]
+    assert outcome(*blogs) == "unresolved"
+    assert outcome(*blogs, ("paper", True, "contradicts")) == "strengthened"
+
+
 def test_one_page_counts_once_however_many_passages_it_has():
     page = [("S1", True, "contradicts")] * 4
     assert outcome(*page) == "unresolved"
