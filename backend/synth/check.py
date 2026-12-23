@@ -29,7 +29,7 @@ from contracts.models import CertaintyLabel, Claim, Verdict
 
 PAIRS_PER_CALL = 6
 ALL = "ALL"
-_FACT_ID = re.compile(r"\bC\d+\b")
+_DECIDING_FACT = re.compile(r"\s*(C\d+)\b")
 
 
 @dataclass(frozen=True)
@@ -69,10 +69,11 @@ def statements(report: VerifiedReport) -> list[Statement]:
 
 
 def carries(rationale: str, statement: Statement, weak: set[str], known: set[str]) -> bool:
-    """May this contradiction remove the statement? Only when it names a known fact that is not
-    weak, or one the statement itself cites (then it misreads its own source)."""
-    named = set(_FACT_ID.findall(rationale)) & known
-    return bool(named - weak or named & set(statement.cites))
+    """May this contradiction remove the statement? Only when the fact it opens with is
+    known and either not weak or cited by the statement (then it misreads its own source). Facts
+    mentioned later do not count: a verdict decided by a weak page may name a strong one too."""
+    m = _DECIDING_FACT.match(rationale)
+    return bool(m and m[1] in known and (m[1] not in weak or m[1] in statement.cites))
 
 
 def apply_verdicts(

@@ -186,7 +186,12 @@ def test_a_weak_page_cannot_delete_a_finding():
     known, weak = {"C1", "C2", "C3"}, {"C1", "C3"}
     assert check.carries("C2 says it ended", cites_c1, weak, known)
     assert check.carries("C1 says the opposite", cites_c1, weak, known)  # misreads its own source
-    for rationale in ("C3 says it ended", "a fact says it ended", "C99 says it ended"):
+    for rationale in (
+        "C3 says it ended",
+        "C3 says it ended, unlike C2 and C1",
+        "a fact, C2, says it ended",
+        "C99 says it ended",
+    ):
         assert not check.carries(rationale, cites_c1, weak, known)
     verdicts = {"F1": Verdict.CONTRADICTS, "B1": Verdict.CONTRADICTS}
     got = apply_verdicts(report(), verdicts, frozenset({"F1", "B1"}))
