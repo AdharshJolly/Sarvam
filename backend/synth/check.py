@@ -76,7 +76,10 @@ def apply_verdicts(report: VerifiedReport, verdicts: dict[str, Verdict]) -> Veri
             verdict = verdicts.get(f"F{n}")
             if verdict is Verdict.CONTRADICTS:
                 dropped.append(f.text)
-            elif verdict is Verdict.IRRELEVANT and f.certainty is CertaintyLabel.SUPPORTED:
+            elif (
+                verdict in (Verdict.IRRELEVANT, Verdict.PARTIAL)
+                and f.certainty is CertaintyLabel.SUPPORTED
+            ):  # goes further than its facts, or the judge cannot place it
                 kept.append(replace(f, certainty=CertaintyLabel.SINGLE_ORIGIN))
             else:
                 kept.append(f)

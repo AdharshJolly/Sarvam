@@ -129,8 +129,15 @@ def verify_report(
     slot_state: dict[str, CoverageState],
     allowed: set[str],
     weak_claims: frozenset[str] | set[str] = frozenset(),
+    source_years: dict[str, int] | None = None,
+    disputed: frozenset[str] | set[str] = frozenset(),
 ) -> VerifiedReport:
-    """Check the writer's draft against the eligible claims. Never raises on a bad sentence."""
+    """Check the writer's draft against the eligible claims. Never raises on a bad sentence.
+
+    `source_years` (CL-37): the year each claim's source was published. The writer is told to say
+    when an old fact dates from, so that year counts as stated. `disputed`: claims in a
+    disagreement the numeric conflicts cannot see; a finding on them is contested."""
+    years = {cid: str(year) for cid, year in (source_years or {}).items()}
     by_id = {c.id: c for c in claims}
     dims = {d.id for d in dimensions}
     dropped: list[str] = []
@@ -138,6 +145,7 @@ def verify_report(
     all_numbers = set(allowed)
     for c in claims:
         all_numbers |= claim_numbers(c)
+    all_numbers |= set(years.values())
 
     def checked(prose: str) -> str:
         kept: list[str] = []
@@ -167,12 +175,13 @@ def verify_report(
                 dropped.append(text)  # no claim id, an unknown one, or an unknown dimension
                 continue
             cited = [by_id[i] for i in ids]
-            if unsupported_numbers(text, cited, allowed):
+            if unsupported_numbers(text, cited, allowed | {years[i] for i in ids if i in years}):
                 dropped.append(text)  # a number the cited claims do not state
                 continue
-            findings.append(
-                VerifiedFinding(text, tuple(ids), certainty_for(cited, slot_state, weak_claims))
-            )
+            certainty = certainty_for(cited, slot_state, weak_claims)
+            if any(i in disputed for i in ids):
+                certainty = CertaintyLabel.CONTESTED
+            findings.append(VerifiedFinding(text, tuple(ids), certainty))
         if findings:
             sections.append(
                 VerifiedSection(

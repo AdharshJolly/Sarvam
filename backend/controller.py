@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import os
+import sqlite3
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -34,6 +35,7 @@ from backend.intel.challenge import (
     resolve_challenges,
     run_challenge,
 )
+from backend.intel.deadlines import find_disputes, published_dates
 from backend.intel.stop import (
     HARD_LIMITS,
     coverage_states,
@@ -71,6 +73,7 @@ from contracts.events import (
 )
 from contracts.models import (
     Budget,
+    Claim,
     FailureType,
     Mode,
     Passage,
@@ -201,6 +204,20 @@ def _budget_reason(exc: BudgetExceeded) -> TerminationReason:
     return TerminationReason.TIMEOUT if exc.limit.startswith("wall") else TerminationReason.BUDGET
 
 
+def _report_context(
+    conn: sqlite3.Connection, claims: list[Claim], settings: Settings
+) -> dict[str, Any]:
+    """What the report verifier knows about the claims beyond their text (trusted_sources only)."""
+    if not settings.thresholds.trusted_sources:
+        return {}
+    published = published_dates(conn, claims)
+    return {
+        "weak_claims": weak_claim_ids(conn, claims),
+        "source_years": {cid: when.year for cid, when in published.items()},
+        "disputed": {i for d in find_disputes(claims, published) for i in d.claim_ids},
+    }
+
+
 async def synthesize(
     gateway: ToolGateway,
     conn,
@@ -240,7 +257,7 @@ async def synthesize(
         repo.list_dimensions(conn, run.id),
         coverage_states(conn, run.id, latest_round(conn, run.id)),
         allowed_numbers(run),
-        weak_claims=weak_claim_ids(conn, claims) if settings.thresholds.trusted_sources else set(),
+        **_report_context(conn, claims, settings),
     )
     if settings.thresholds.trusted_sources and result.degraded_reason is None:
         verified, unjudged = await check_report(gateway, conn, verified, claims)

@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import sqlite3
 
+from backend.intel.deadlines import find_disputes, published_dates
 from backend.pipeline.claims import quote_in_passage
 from backend.store import repo
 from backend.synth.report_verify import VerifiedReport
@@ -110,6 +111,12 @@ def render_markdown(
     older = older_claims(conn, claims) if settings.thresholds.trusted_sources else {}
     old = sum(year > 0 for year in older.values())
     caveats = list(decision.caveats)
+    disputes = (
+        find_disputes(claims, published_dates(conn, claims))
+        if settings.thresholds.trusted_sources
+        else []
+    )
+    caveats += [d.sentence() for d in disputes]
     if old:
         caveats.append(
             f"{old} of {len(claims)} facts come from sources more than two years old. They are "
@@ -207,6 +214,10 @@ def render_markdown(
             f"{_conflict_next_step(x)}"
         )
         cited += [x.claim_a, x.claim_b]
+    for d in disputes:
+        listed = True
+        lines.append(f"- {d.sentence()}")
+        cited += sorted(d.claim_ids)
     if unlike:
         lines.append(
             f"- {unlike} other pair(s) of figures differ because they measure different things "

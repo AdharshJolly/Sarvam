@@ -145,7 +145,10 @@ def test_search_options_reach_the_provider_and_the_recording_key_only_when_set(t
     ("verdicts", "want"),
     [
         (["contradicts", "contradicts", "irrelevant"], ChallengeOutcome.STRENGTHENED),
-        (["contradicts", "contradicts", "supports"], ChallengeOutcome.WEAKENED),
+        (
+            ["contradicts", "contradicts", "supports"],
+            ChallengeOutcome.UNRESOLVED,
+        ),  # CL-37: pages disagree
         (["partial", "partial", "partial"], ChallengeOutcome.UNRESOLVED),
         (["contradicts", "irrelevant"], ChallengeOutcome.UNRESOLVED),
         ([], ChallengeOutcome.UNRESOLVED),
@@ -373,7 +376,7 @@ def test_what_settled_a_challenge_becomes_a_cited_claim_and_the_writer_sees_date
     assert asked
     ended = [c for c in state["claims"] if c["text"] == "The dispute ended."]
     assert ended and all(c["status"] == "supported" for c in ended)
-    sent = next(c for c in deps.llm.calls if c["prompt_id"] == "writer.v4")
+    sent = next(c for c in deps.llm.calls if c["prompt_id"] == "writer.v5")
     rows = json.loads(sent["messages"][1]["content"])["claims"]
     assert any(r["text"] == "The dispute ended." for r in rows)
     assert all("published" in r and "evidence" in r for r in rows)

@@ -67,10 +67,15 @@ def outcome_by_rule(verdicts: list[Verdict]) -> ChallengeOutcome:
 def outcome_from_judged(verdicts: list[Verdict]) -> ChallengeOutcome:
     """CL-32, for attacks judged against everything the run has read. Passages that contradict the
     attack settle it in the conclusion's favour; a passage that partly backs the attack never does.
+    When pages disagree with each other the attack is not settled either way (CL-37), unless those
+    backing it outnumber the others.
     """
-    if any(v is Verdict.SUPPORTS for v in verdicts):
-        return ChallengeOutcome.WEAKENED
     against = sum(v is Verdict.CONTRADICTS for v in verdicts)
+    backing = sum(v is Verdict.SUPPORTS for v in verdicts)
+    if backing > against:
+        return ChallengeOutcome.WEAKENED
+    if backing:
+        return ChallengeOutcome.UNRESOLVED
     if against >= 2 and against > sum(v is Verdict.PARTIAL for v in verdicts):
         return ChallengeOutcome.STRENGTHENED
     return ChallengeOutcome.UNRESOLVED
@@ -379,12 +384,11 @@ async def resolve_challenges(
         outcome = (outcome_from_judged if whole_run else outcome_by_rule)(verdicts)
         if incomplete and outcome is not ChallengeOutcome.WEAKENED:
             return ch, None, None
-        settled_by = {
-            ChallengeOutcome.WEAKENED: Verdict.SUPPORTS,
-            ChallengeOutcome.STRENGTHENED: Verdict.CONTRADICTS,
-        }.get(outcome)
-        if decisive is not None and settled_by is not None:
-            decisive[ch.id] = [p for p in chosen if verdict_of.get(p.id) is settled_by]
+        sides = {Verdict.SUPPORTS, Verdict.CONTRADICTS}
+        if decisive is not None and (
+            outcome is not ChallengeOutcome.UNRESOLVED or sides <= set(verdicts)
+        ):  # both sides of a disagreement become claims, so the report can show it
+            decisive[ch.id] = [p for p in chosen if verdict_of.get(p.id) in sides]
         return ch, outcome, metrics_list[0] if metrics_list else None
 
     for ch, outcome, metrics in await asyncio.gather(*(one(c) for c in pending)):

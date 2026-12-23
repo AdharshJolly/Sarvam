@@ -118,7 +118,7 @@ class FakeLLM:
         key = prompt_id
         if key not in self.script and key.endswith(".v2"):
             key = key[:-1] + "1"  # a v1 script also answers the v2 prompt (CL-27)
-        if key == "writer.v4" and key not in self.script:
+        if key == "writer.v5" and key not in self.script:
             key = "writer.v2" if "writer.v2" in self.script else "writer.v1"
         if key == "report_check.v1" and key not in self.script:
             pairs = json.loads(messages[1]["content"].split("\n\n<source")[0])["pairs"]

@@ -12,14 +12,36 @@ import pytest
 from backend.gateway import GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.llm import LLMRole
+from backend.intel.challenge import outcome_from_judged
+from backend.intel.deadlines import find_disputes
 from backend.pipeline.dates import date_in_text, lost_hedge, published_date
 from backend.synth import check
 from backend.synth.check import apply_verdicts, statements
 from backend.synth.render import _older_note
-from backend.synth.report_verify import VerifiedFinding, VerifiedReport, VerifiedSection
+from backend.synth.report_verify import (
+    VerifiedFinding,
+    VerifiedReport,
+    VerifiedSection,
+    verify_report,
+)
 from contracts.config import Settings, Thresholds
-from contracts.llm import VerdictBatch, VerdictOut
-from contracts.models import Budget, CertaintyLabel, FailureType, Mode, Verdict
+from contracts.llm import (
+    ReportDraft,
+    ReportFindingDraft,
+    ReportSectionDraft,
+    VerdictBatch,
+    VerdictOut,
+)
+from contracts.models import (
+    Budget,
+    CertaintyLabel,
+    Claim,
+    CoverageState,
+    Dimension,
+    FailureType,
+    Mode,
+    Verdict,
+)
 
 NOW = datetime(2026, 12, 22, tzinfo=UTC)
 
@@ -158,7 +180,7 @@ def test_calls_are_kept_for_writing_and_checking_the_report():
     assert gateway._llm_limit(LLMRole.EXTRACTOR, "extractor.v2") == 138
     assert gateway._llm_limit(LLMRole.VERIFIER, "verifier.v2") == 138
     assert gateway._llm_limit(LLMRole.VERIFIER, "report_check.v1") == 150
-    assert gateway._llm_limit(LLMRole.WRITER, "writer.v4") == 150
+    assert gateway._llm_limit(LLMRole.WRITER, "writer.v5") == 150
 
 
 @pytest.mark.parametrize(
@@ -175,3 +197,77 @@ def test_a_hostile_page_cannot_stall_the_date_search(page):
     started = time.perf_counter()
     assert published_date(page, "", None, now=NOW) is None
     assert time.perf_counter() - started < 5  # the first version grew with the square of the size
+
+
+# ------------------------------------------------------------------ CL-37
+
+
+def claim(cid: str, text: str) -> Claim:
+    return Claim(
+        id=cid, run_id="R1", slot_id="S1", text=text, quote=text, passage_id="P1",
+        status="supported", round=0,
+    )  # fmt: skip
+
+
+def test_different_end_dates_for_one_scheme_are_found_and_the_newest_source_named():
+    claims = [
+        claim("C1", "Electric two-wheelers registered until July 31, 2026 get PM E-DRIVE money."),
+        claim("C2", "The PM E-Drive incentive for two-wheelers continues until 31 March 2028."),
+        claim("C3", "PM E-DRIVE for three-wheelers runs until 31 March 2027."),  # another vehicle
+        claim("C4", "PM E-DRIVE for two-wheelers was announced on 1 October 2024."),  # not an end
+    ]
+    (got,) = find_disputes(claims, {"C1": day(2026, 3, 28), "C2": day(2026, 12, 21)})
+    assert got.claim_ids == {"C1", "C2"} and got.newest == "C2"
+    assert "31 July 2026 [C1] or 31 March 2028 [C2]" in got.sentence()
+    assert "The newest source says 31 March 2028 [C2]." in got.sentence()
+
+
+def test_the_same_end_date_or_an_unnamed_scheme_is_no_dispute():
+    same = [claim(i, "FAME runs until 31 March 2024.") for i in ("C1", "C2")]
+    unnamed = [claim("C3", "It ends on 1 May 2026."), claim("C4", "It ends on 2 June 2026.")]
+    assert find_disputes(same + unnamed, {}) == []
+
+
+def verified(text: str, **context) -> VerifiedReport:
+    draft = ReportDraft(
+        decision_summary="",
+        sections=[
+            ReportSectionDraft(
+                dimension_id="D1",
+                heading="H",
+                findings=[ReportFindingDraft(text=text, claim_ids=["C1"])],
+            )
+        ],
+    )
+    dims = [Dimension(id="D1", run_id="R1", name="D")]
+    green = {"S1": CoverageState.GREEN}
+    return verify_report(
+        draft, [claim("C1", "Yulu runs 45,000 bikes.")], dims, green, set(), **context
+    )
+
+
+def test_the_year_of_the_cited_source_may_be_stated_but_no_other_year():
+    text = "Yulu ran 45,000 bikes by April 2026."
+    assert verified(text).dropped == [text]
+    assert verified(text, source_years={"C1": 2026}).dropped == []
+    assert verified(text, source_years={"C1": 2025}).dropped == [text]
+    assert verified(text, source_years={"C9": 2026}).dropped == [text]
+
+
+def test_a_finding_on_disputed_claims_is_contested():
+    got = verified("Yulu runs 45,000 bikes.", disputed={"C1"})
+    assert got.sections[0].findings[0].certainty is CertaintyLabel.CONTESTED
+
+
+@pytest.mark.parametrize(
+    ("verdicts", "want"),
+    [
+        (["supports", "supports", "contradicts", "contradicts", "contradicts"], "unresolved"),
+        (["supports", "contradicts"], "unresolved"),
+        (["supports", "supports", "contradicts"], "weakened"),
+        (["supports"], "weakened"),
+        (["contradicts", "contradicts"], "strengthened"),
+    ],
+)
+def test_pages_that_disagree_do_not_settle_a_challenge(verdicts, want):
+    assert outcome_from_judged([Verdict(v) for v in verdicts]).value == want

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from backend.gateway import CallMetrics, GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.llm import LLMRole
+from backend.intel.deadlines import find_disputes, published_dates
 from backend.pipeline import trust
 from backend.store import repo
 from contracts.llm import ReportDraft, ReportDraftV2, ReportFindingDraft, ReportSectionDraft
@@ -211,12 +212,15 @@ async def write_draft(
     if v2:
         prompt, schema = "writer.v2", ReportDraftV2
         if trusted:
-            prompt = "writer.v4"
+            prompt = "writer.v5"
             weak = weak_claim_ids(conn, claims)
             for row in payload["claims"]:
                 row["evidence"] = "weak" if row["id"] in weak else "strong"
                 row["published"] = published[row["id"]]
             payload["challenges"] = _challenge_rows(conn, run.id)
+            payload["date_disagreements"] = [
+                d.sentence() for d in find_disputes(claims, published_dates(conn, claims))
+            ]
         payload["claims"] = merge_duplicates(payload["claims"])
         payload["gaps"] = _gaps(conn, run.id, why=trusted)
     try:

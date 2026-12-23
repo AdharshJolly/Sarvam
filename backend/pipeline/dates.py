@@ -59,18 +59,29 @@ def _is_dateline(text: str, m: re.Match) -> bool:
     return alone and m.start() < TOP_OF_PAGE
 
 
+def dates_in(text: str) -> Iterator[tuple[int, datetime]]:
+    """Every full date (with a day) in the text: where it starts, and the date."""
+    for m in _IN_TEXT.finditer(text):
+        found = _read(m)
+        if found:
+            yield m.start(), found
+
+
+def _read(m: re.Match) -> datetime | None:
+    g = m.groups()
+    if g[0]:
+        return _make(g[2], _MONTHS[g[0].lower()], g[1])
+    if g[3]:
+        return _make(g[5], _MONTHS[g[4].lower()], g[3])
+    return _make(g[6], int(g[7]), g[8])
+
+
 def date_in_text(text: str, *, now: datetime, dateline: bool = True) -> datetime | None:
     """The first full date (with a day) that is not in the future; by default only a dateline."""
     for m in _IN_TEXT.finditer(text):
         if dateline and not _is_dateline(text, m):
             continue
-        g = m.groups()
-        if g[0]:
-            found = _make(g[2], _MONTHS[g[0].lower()], g[1])
-        elif g[3]:
-            found = _make(g[5], _MONTHS[g[4].lower()], g[3])
-        else:
-            found = _make(g[6], int(g[7]), g[8])
+        found = _read(m)
         if found and found <= now + timedelta(days=1):
             return found
     return None
