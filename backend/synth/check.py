@@ -6,13 +6,15 @@ claim says how it ended. A separate judge reads each finding next to every claim
 and each sentence of the bottom line and summary next to all claims. Code acts on the verdicts: a
 contradicted finding or summary sentence is removed; a finding whose facts the judge does not see is
 kept as "limited evidence", because judges miss true support more often than they invent conflicts.
-Everything removed is listed in the report's dropped sentences. If the judge cannot run, the report
-is kept as it was and the run says the check did not happen.
+Removal needs a named fact that carries weight (CL-38): a blog alone cannot delete a finding, only
+mark it contested. Everything removed is listed in the report's dropped sentences. If the judge
+cannot run, the report is kept as it was and the run says the check did not happen.
 """
 
 from __future__ import annotations
 
 import asyncio
+import re
 import sqlite3
 from dataclasses import dataclass, replace
 
@@ -21,11 +23,13 @@ from backend.gateway.core import REPORT_CHECK_PROMPT, ToolGateway
 from backend.gateway.llm import LLMRole
 from backend.store import repo
 from backend.synth.report_verify import SENTENCE_END, VerifiedReport
-from contracts.llm import VerdictBatch
+from backend.synth.writer import weak_claim_ids
+from contracts.llm import VerdictBatch, VerdictOut
 from contracts.models import CertaintyLabel, Claim, Verdict
 
 PAIRS_PER_CALL = 6
 ALL = "ALL"
+_FACT_ID = re.compile(r"\bC\d+\b")
 
 
 @dataclass(frozen=True)
@@ -64,8 +68,18 @@ def statements(report: VerifiedReport) -> list[Statement]:
     return out
 
 
-def apply_verdicts(report: VerifiedReport, verdicts: dict[str, Verdict]) -> VerifiedReport:
-    """Remove what the judge found wrong. Pure. A statement without a verdict is kept."""
+def carries(rationale: str, statement: Statement, weak: set[str], known: set[str]) -> bool:
+    """May this contradiction remove the statement? Only when it names a known fact that is not
+    weak, or one the statement itself cites (then it misreads its own source)."""
+    named = set(_FACT_ID.findall(rationale)) & known
+    return bool(named - weak or named & set(statement.cites))
+
+
+def apply_verdicts(
+    report: VerifiedReport, verdicts: dict[str, Verdict], disputed: frozenset[str] = frozenset()
+) -> VerifiedReport:
+    """Remove what the judge found wrong. Pure. A statement without a verdict is kept. `disputed`:
+    contradicted, but by nothing that carries weight; such a finding is kept, marked contested."""
     dropped = list(report.dropped)
     n = 0
     sections = []
@@ -74,7 +88,9 @@ def apply_verdicts(report: VerifiedReport, verdicts: dict[str, Verdict]) -> Veri
         for f in section.findings:
             n += 1
             verdict = verdicts.get(f"F{n}")
-            if verdict is Verdict.CONTRADICTS:
+            if f"F{n}" in disputed:
+                kept.append(replace(f, certainty=CertaintyLabel.CONTESTED))
+            elif verdict is Verdict.CONTRADICTS:
                 dropped.append(f.text)
             elif (
                 verdict in (Verdict.IRRELEVANT, Verdict.PARTIAL)
@@ -89,7 +105,8 @@ def apply_verdicts(report: VerifiedReport, verdicts: dict[str, Verdict]) -> Veri
     def prose(prefix: str, text: str) -> str:
         kept = []
         for i, s in enumerate(sentences(text), 1):
-            if verdicts.get(f"{prefix}{i}") is Verdict.CONTRADICTS:
+            key = f"{prefix}{i}"
+            if verdicts.get(key) is Verdict.CONTRADICTS and key not in disputed:
                 dropped.append(s)
             else:
                 kept.append(s)
@@ -112,12 +129,14 @@ async def check_report(
     if not claims or not todo:
         return report, 0
     facts = fact_lines(conn, claims)
+    weak = weak_claim_ids(conn, claims)
+    known = {c.id for c in claims}
     batches: list[list[Statement]] = []
     for block in dict.fromkeys(s.facts for s in todo):
         same = [s for s in todo if s.facts == block]
         batches += [same[i : i + PAIRS_PER_CALL] for i in range(0, len(same), PAIRS_PER_CALL)]
 
-    async def judge(batch: list[Statement]) -> dict[str, Verdict]:
+    async def judge(batch: list[Statement]) -> dict[str, VerdictOut]:
         block = batch[0].facts
         payload = {
             "pairs": [
@@ -136,11 +155,21 @@ async def check_report(
         except GatewayError:  # budget, outage or bad output: these statements stay unjudged
             return {}
         asked = {s.key for s in batch}
-        return {v.claim_id: v.verdict for v in res.value.verdicts if v.claim_id in asked}
+        return {v.claim_id: v for v in res.value.verdicts if v.claim_id in asked}
 
-    verdicts: dict[str, Verdict] = {}
+    verdicts: dict[str, VerdictOut] = {}
     for _ in range(2):  # a judge sometimes skips statements: ask once more for those
         left = [[s for s in b if s.key not in verdicts] for b in batches]
         for found in await asyncio.gather(*(judge(b) for b in left if b)):
             verdicts |= found
-    return apply_verdicts(report, verdicts), sum(s.key not in verdicts for s in todo)
+    disputed = frozenset(
+        s.key
+        for s in todo
+        if (v := verdicts.get(s.key))
+        and v.verdict is Verdict.CONTRADICTS
+        and not carries(v.rationale, s, weak, known)
+    )
+    checked = apply_verdicts(report, {k: v.verdict for k, v in verdicts.items()}, disputed)
+    # A summary sentence has no label to carry the doubt, so it counts as not judged.
+    open_prose = sum(s.key in disputed and not s.key.startswith("F") for s in todo)
+    return checked, sum(s.key not in verdicts for s in todo) + open_prose

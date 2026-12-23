@@ -164,15 +164,38 @@ def test_the_judge_is_asked_again_for_what_it_skipped_and_a_failure_changes_noth
             keys = [p["claim_id"] for p in payload["pairs"]]
             asked.append(keys)
             block = payload["pairs"][0]["passage_id"]
-            out = [VerdictOut(claim_id=keys[0], passage_id=block, verdict="contradicts")]
+            out = [
+                VerdictOut(
+                    claim_id=keys[0], passage_id=block, verdict="contradicts", rationale="C1"
+                )
+            ]
             return SimpleNamespace(value=VerdictBatch(verdicts=out))
 
     monkeypatch.setattr(check, "fact_lines", lambda conn, claims: {"D1": "x", "ALL": "x"})
-    got, unjudged = asyncio.run(check.check_report(Gateway(), None, report(), [object()]))
+    monkeypatch.setattr(check, "weak_claim_ids", lambda conn, claims: set())
+    facts = [SimpleNamespace(id="C1")]
+    got, unjudged = asyncio.run(check.check_report(Gateway(), None, report(), facts))
     assert asked == [["F1", "F2"], ["B1", "B2", "S1", "S2"], ["F2"], ["B2", "S1", "S2"]]
     assert unjudged == 2 and got.sections == []
-    same, unjudged = asyncio.run(check.check_report(Gateway(True), None, report(), [object()]))
+    same, unjudged = asyncio.run(check.check_report(Gateway(True), None, report(), facts))
     assert same == report() and unjudged == 6
+
+
+def test_a_weak_page_cannot_delete_a_finding():
+    cites_c1 = statements(report())[0]
+    known, weak = {"C1", "C2", "C3"}, {"C1", "C3"}
+    assert check.carries("C2 says it ended", cites_c1, weak, known)
+    assert check.carries("C1 says the opposite", cites_c1, weak, known)  # misreads its own source
+    for rationale in ("C3 says it ended", "a fact says it ended", "C99 says it ended"):
+        assert not check.carries(rationale, cites_c1, weak, known)
+    verdicts = {"F1": Verdict.CONTRADICTS, "B1": Verdict.CONTRADICTS}
+    got = apply_verdicts(report(), verdicts, frozenset({"F1", "B1"}))
+    assert got.sections[0].findings[0].certainty is CertaintyLabel.CONTESTED
+    assert got.bottom_line == report().bottom_line and got.dropped == []
+
+
+def test_look_alike_letters_in_a_month_do_not_crash_the_date_search():
+    assert date_in_text("\u017fep 5, 2026 10:30", now=NOW) is None
 
 
 def test_calls_are_kept_for_writing_and_checking_the_report():
@@ -180,7 +203,7 @@ def test_calls_are_kept_for_writing_and_checking_the_report():
     gateway = ToolGateway(settings=settings, budget=Budget(max_llm_calls=150), mode=Mode.LIVE)
     assert gateway._llm_limit(LLMRole.EXTRACTOR, "extractor.v2") == 138
     assert gateway._llm_limit(LLMRole.VERIFIER, "verifier.v2") == 138
-    assert gateway._llm_limit(LLMRole.VERIFIER, "report_check.v1") == 150
+    assert gateway._llm_limit(LLMRole.VERIFIER, "report_check.v2") == 150
     assert gateway._llm_limit(LLMRole.WRITER, "writer.v5") == 150
 
 

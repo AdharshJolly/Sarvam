@@ -89,7 +89,7 @@ class GatewayResult(Generic[T]):
     metrics: CallMetrics
 
 
-REPORT_CHECK_PROMPT = "report_check.v1"
+REPORT_CHECK_PROMPT = "report_check.v2"
 REPORT_CHECK_CALLS = 9  # one per dimension, two for the summary, the rest for repeats
 
 

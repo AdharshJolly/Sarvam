@@ -373,9 +373,11 @@ async def run_claims(
                 continue
             seen.add(key)
             text = draft.text.strip()
-            if t.trusted_sources and lost_hedge(text, draft.quote):
-                # CL-36: the source hedged and the claim did not. The source's words are exact.
-                text = f'The source says: "{draft.quote.strip()}"'
+            hedge = lost_hedge(text, draft.quote) if t.trusted_sources else None
+            if hedge:
+                # The source hedged and the claim did not (CL-36). Only the hedge is named:
+                # claims reach other prompts as our own words, so page text may not ride in them.
+                text = f"The source hedges this ({hedge[:40].lower()}): {text}"
             claim = repo.insert_claim(
                 conn,
                 run_id,

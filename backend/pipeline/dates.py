@@ -34,7 +34,7 @@ _MONTHS = {
 _M = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
 _IN_TEXT = re.compile(
     rf"\b(?:{_M}\s+(\d{{1,2}}),?\s+(20\d\d)|(\d{{1,2}})\s+{_M},?\s+(20\d\d)|(20\d\d)-(\d\d)-(\d\d))\b",
-    re.I,
+    re.I | re.A,  # ASCII only: otherwise "\u017fep" matches "sep" and is no known month
 )
 _BEFORE = re.compile(r"(published|updated|posted|story is from)[^\n]{0,15}$", re.I)
 _AFTER = re.compile(r"^,?\s*(\|\s*)?\d{1,2}[:.]\d\d")  # "Aug 05, 2026 17:36 IST"
