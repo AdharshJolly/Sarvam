@@ -314,3 +314,4 @@ def test_a_page_dated_after_it_was_read_has_no_date(monkeypatch):
 
     assert dated(day(2030, 1, 1)) == {}
     assert dated(day(2026, 12, 1)) == {"C1": day(2026, 12, 1)}
+    assert dated(datetime(2026, 12, 1)) == {"C1": day(2026, 12, 1)}  # a PDF without a time zone
