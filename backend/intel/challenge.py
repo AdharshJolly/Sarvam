@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from backend.gateway import BudgetExceeded, CallMetrics, GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.llm import LLMRole
+from backend.pipeline import trust
 from backend.store import repo
 from backend.store.emit import Emitter
 from contracts.events import (
@@ -37,6 +38,7 @@ from contracts.models import (
     Passage,
     Phase,
     Scope,
+    Source,
     Verdict,
 )
 
@@ -64,19 +66,32 @@ def outcome_by_rule(verdicts: list[Verdict]) -> ChallengeOutcome:
     return ChallengeOutcome.UNRESOLVED
 
 
-def outcome_from_judged(verdicts: list[Verdict]) -> ChallengeOutcome:
-    """CL-32, for attacks judged against everything the run has read. Passages that contradict the
-    attack settle it in the conclusion's favour; a passage that partly backs the attack never does.
-    When pages disagree with each other the attack is not settled either way (CL-37), unless those
-    backing it outnumber the others.
+@dataclass(frozen=True)
+class Vote:
+    source_id: str
+    vouches: bool  # official, news, research, or a company about itself (trust.carries_weight)
+    verdict: Verdict
+
+
+def outcome_from_judged(votes: list[Vote]) -> ChallengeOutcome:
+    """CL-32, for attacks judged against everything the run has read. Sources that contradict the
+    attack settle it in the conclusion's favour; one that partly backs the attack never does.
+
+    Sources are counted, not passages, so one long page cannot outvote the rest. A source that backs
+    the attack weakens the conclusion. Only a real disagreement lifts that to "unresolved" (CL-37):
+    at least as many sources against, and at least as many (and at least one) that can vouch.
     """
-    against = sum(v is Verdict.CONTRADICTS for v in verdicts)
-    backing = sum(v is Verdict.SUPPORTS for v in verdicts)
-    if backing > against:
-        return ChallengeOutcome.WEAKENED
+
+    def saying(verdict: Verdict) -> dict[str, bool]:
+        return {v.source_id: v.vouches for v in votes if v.verdict is verdict}
+
+    backing = saying(Verdict.SUPPORTS)
+    against = {k: v for k, v in saying(Verdict.CONTRADICTS).items() if k not in backing}
     if backing:
-        return ChallengeOutcome.UNRESOLVED
-    if against >= 2 and against > sum(v is Verdict.PARTIAL for v in verdicts):
+        vouched = sum(against.values())
+        disagree = len(against) >= len(backing) and vouched >= max(1, sum(backing.values()))
+        return ChallengeOutcome.UNRESOLVED if disagree else ChallengeOutcome.WEAKENED
+    if len(against) >= 2 and len(against) > len(saying(Verdict.PARTIAL)):
         return ChallengeOutcome.STRENGTHENED
     return ChallengeOutcome.UNRESOLVED
 
@@ -279,6 +294,12 @@ async def run_challenge(
 # ---------------------------------------------------------------- outcomes
 
 
+def _vouches(source: Source, attack: str) -> bool:
+    return trust.carries_weight(
+        source.source_type.value, source.authority_tier, source.domain, attack
+    )
+
+
 def _tokens(text: str) -> set[str]:
     return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 2}
 
@@ -331,6 +352,7 @@ async def resolve_challenges(
         c for c in repo.list_challenges(conn, run_id) if c.round == round and c.outcome is None
     ]
     sources = repo.list_sources(conn, run_id, status="fetched")
+    by_source = {s.id: s for s in sources}
     done: list[Challenge] = []
     fatal: GatewayError | None = None
 
@@ -381,7 +403,17 @@ async def resolve_challenges(
             if seen != wanted:
                 incomplete = True  # the judge skipped a passage: do not conclude from a gap
             metrics_list.append(res.metrics)
-        outcome = (outcome_from_judged if whole_run else outcome_by_rule)(verdicts)
+        if whole_run:
+            source_of = {p.id: by_source[p.source_id] for p in chosen}
+            outcome = outcome_from_judged(
+                [
+                    Vote(src.id, _vouches(src, ch.attack), verdict)
+                    for pid, verdict in verdict_of.items()
+                    for src in (source_of[pid],)
+                ]
+            )
+        else:
+            outcome = outcome_by_rule(verdicts)
         if incomplete and outcome is not ChallengeOutcome.WEAKENED:
             return ch, None, None
         sides = {Verdict.SUPPORTS, Verdict.CONTRADICTS}

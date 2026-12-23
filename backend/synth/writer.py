@@ -219,7 +219,7 @@ async def write_draft(
                 row["published"] = published[row["id"]]
             payload["challenges"] = _challenge_rows(conn, run.id)
             payload["date_disagreements"] = [
-                d.sentence() for d in find_disputes(claims, published_dates(conn, claims))
+                d.sentence() for d in find_disputes(claims, published_dates(conn, claims), weak)
             ]
         payload["claims"] = merge_duplicates(payload["claims"])
         payload["gaps"] = _gaps(conn, run.id, why=trusted)

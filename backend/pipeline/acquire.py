@@ -10,7 +10,7 @@ import asyncio
 import hashlib
 import math
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from backend.gateway import BudgetExceeded, GatewayError
 from backend.gateway.core import GatewayResult, ToolGateway
@@ -211,6 +211,10 @@ async def run_acquire(
                 text, published, empty_reason = "", None, "pdf_unreadable"
             else:
                 text, published = parsed
+                if settings.thresholds.trusted_sources and published:
+                    stamp = published if published.tzinfo else published.replace(tzinfo=UTC)
+                    if stamp > datetime.now(UTC) + timedelta(days=1):
+                        published = None  # the file claims to come from the future
         else:
             text, published = clean_html(res.text(), settings.thresholds.source_char_cap)
             if settings.thresholds.trusted_sources:

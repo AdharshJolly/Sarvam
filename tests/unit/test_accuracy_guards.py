@@ -12,8 +12,9 @@ import pytest
 from backend.gateway import GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.llm import LLMRole
-from backend.intel.challenge import outcome_from_judged
-from backend.intel.deadlines import find_disputes
+from backend.intel import deadlines
+from backend.intel.challenge import Vote, outcome_from_judged
+from backend.intel.deadlines import find_disputes, published_dates
 from backend.pipeline.dates import date_in_text, lost_hedge, published_date
 from backend.synth import check
 from backend.synth.check import apply_verdicts, statements
@@ -270,4 +271,46 @@ def test_a_finding_on_disputed_claims_is_contested():
     ],
 )
 def test_pages_that_disagree_do_not_settle_a_challenge(verdicts, want):
-    assert outcome_from_judged([Verdict(v) for v in verdicts]).value == want
+    votes = [Vote(f"S{i}", True, Verdict(v)) for i, v in enumerate(verdicts)]
+    assert outcome_from_judged(votes).value == want
+
+
+def outcome(*votes: tuple[str, bool, str]) -> str:
+    return outcome_from_judged([Vote(s, ok, Verdict(v)) for s, ok, v in votes]).value
+
+
+def test_weak_pages_cannot_cancel_a_source_that_backs_the_attack():
+    news = ("news", True, "supports")
+    blogs = [(f"blog{i}", False, "contradicts") for i in range(5)]
+    assert outcome(news, *blogs) == "weakened"
+    assert outcome(news, *blogs, ("paper", True, "contradicts")) == "unresolved"
+    assert outcome(("blog", False, "supports"), *blogs) == "weakened"
+
+
+def test_one_page_counts_once_however_many_passages_it_has():
+    page = [("S1", True, "contradicts")] * 4
+    assert outcome(*page) == "unresolved"
+    assert outcome(("S2", True, "supports"), ("S3", True, "supports"), *page) == "weakened"
+
+
+def test_a_newest_source_that_cannot_vouch_is_named_as_such():
+    claims = [
+        claim("C1", "FAME runs until 31 July 2026."),
+        claim("C2", "FAME runs until 31 March 2028."),
+    ]
+    dates = {"C1": day(2026, 3, 28), "C2": day(2026, 12, 21)}
+    (got,) = find_disputes(claims, dates, {"C2"})
+    assert "31 March 2028 [C2], but it is not an official or news source." in got.sentence()
+
+
+def test_a_page_dated_after_it_was_read_has_no_date(monkeypatch):
+    def dated(when: datetime) -> dict[str, datetime]:
+        src = SimpleNamespace(published_at=when, retrieved_at=NOW)
+        monkeypatch.setattr(
+            deadlines.repo, "get_passage", lambda *_: SimpleNamespace(source_id="S")
+        )
+        monkeypatch.setattr(deadlines.repo, "get_source", lambda *_: src)
+        return published_dates(None, [claim("C1", "x")])
+
+    assert dated(day(2030, 1, 1)) == {}
+    assert dated(day(2026, 12, 1)) == {"C1": day(2026, 12, 1)}

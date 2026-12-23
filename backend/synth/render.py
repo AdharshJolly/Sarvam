@@ -14,6 +14,7 @@ from backend.intel.deadlines import find_disputes, published_dates
 from backend.pipeline.claims import quote_in_passage
 from backend.store import repo
 from backend.synth.report_verify import VerifiedReport
+from backend.synth.writer import weak_claim_ids
 from contracts.config import Settings
 from contracts.glossary import CHALLENGE_PENDING, READING_GUIDE, entry, gap_text
 from contracts.models import BudgetUsage, Claim, ConflictStatus, Run, StopDecision
@@ -112,7 +113,7 @@ def render_markdown(
     old = sum(year > 0 for year in older.values())
     caveats = list(decision.caveats)
     disputes = (
-        find_disputes(claims, published_dates(conn, claims))
+        find_disputes(claims, published_dates(conn, claims), weak_claim_ids(conn, claims))
         if settings.thresholds.trusted_sources
         else []
     )

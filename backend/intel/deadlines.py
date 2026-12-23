@@ -11,7 +11,7 @@ import re
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from backend.pipeline.dates import dates_in
 from backend.store import repo
@@ -33,6 +33,7 @@ class DateDispute:
     subject: str
     dates: tuple[tuple[datetime, tuple[str, ...]], ...]  # end date -> claim ids, earliest first
     newest: str | None  # the claim whose source is newest, None when no source is dated
+    newest_vouches: bool = True  # False: that source is a blog or vendor page
 
     @property
     def claim_ids(self) -> set[str]:
@@ -41,7 +42,9 @@ class DateDispute:
     def sentence(self) -> str:
         parts = [f"{day(d)} {' '.join(f'[{i}]' for i in ids)}" for d, ids in self.dates]
         newest = next((d for d, ids in self.dates if self.newest in ids), None)
-        tail = f" The newest source says {day(newest)} [{self.newest}]." if newest else ""
+        tail = f" The newest source says {day(newest)} [{self.newest}]" if newest else ""
+        if newest:
+            tail += "." if self.newest_vouches else ", but it is not an official or news source."
         return (
             f"Sources give different end dates for {self.subject}: {' or '.join(parts)}.{tail}"
             " Confirm with the official notice."
@@ -58,7 +61,13 @@ def end_date(text: str) -> datetime | None:
     return found.pop() if len(found) == 1 else None
 
 
-def find_disputes(claims: Iterable[Claim], published: dict[str, datetime]) -> list[DateDispute]:
+def find_disputes(
+    claims: Iterable[Claim],
+    published: dict[str, datetime],
+    weak: frozenset[str] | set[str] = frozenset(),
+) -> list[DateDispute]:
+    """`weak`: claims whose source cannot vouch for them. A page states its own date, so a weak page
+    may call itself the newest; the sentence then says what kind of page it is."""
     groups: dict[tuple[str, str], dict[datetime, list[str]]] = {}
     label: dict[str, str] = {}
     for c in claims:
@@ -79,11 +88,18 @@ def find_disputes(claims: Iterable[Claim], published: dict[str, datetime]) -> li
         dated = [i for ids in by_date.values() for i in ids if i in published]
         newest = max(dated, key=lambda i: published[i]) if dated else None
         dispute = DateDispute(
-            label[name], tuple((d, tuple(by_date[d])) for d in sorted(by_date)), newest
+            label[name],
+            tuple((d, tuple(by_date[d])) for d in sorted(by_date)),
+            newest,
+            newest not in weak,
         )
         if all(dispute.claim_ids != other.claim_ids for other in out):
             out.append(dispute)
     return out
+
+
+def _utc(d: datetime) -> datetime:
+    return d if d.tzinfo else d.replace(tzinfo=UTC)  # PDF dates can lack a time zone
 
 
 def published_dates(conn: sqlite3.Connection, claims: Iterable[Claim]) -> dict[str, datetime]:
@@ -91,6 +107,10 @@ def published_dates(conn: sqlite3.Connection, claims: Iterable[Claim]) -> dict[s
     for c in claims:
         psg = repo.get_passage(conn, c.passage_id)
         src = repo.get_source(conn, psg.source_id) if psg else None
-        if src and src.published_at:
-            out[c.id] = src.published_at
+        if not src or not src.published_at:
+            continue
+        when = _utc(src.published_at)
+        if src.retrieved_at and when > _utc(src.retrieved_at) + timedelta(days=1):
+            continue  # a page cannot have been published after it was read
+        out[c.id] = when
     return out

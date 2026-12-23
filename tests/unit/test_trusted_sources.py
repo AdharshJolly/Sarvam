@@ -14,7 +14,7 @@ from backend.app import create_app
 from backend.gateway import GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.search import SearchHit
-from backend.intel.challenge import evidence_wanted, outcome_from_judged
+from backend.intel.challenge import Vote, evidence_wanted, outcome_from_judged
 from backend.intel.coverage import CoverageClaim, CoverageSlot, compute_cell
 from backend.intel.place import place_of
 from backend.intel.stop import StopCell, final_decision, next_termination
@@ -155,7 +155,10 @@ def test_search_options_reach_the_provider_and_the_recording_key_only_when_set(t
     ],
 )
 def test_only_contradicting_evidence_defeats_an_attack(verdicts, want):
-    assert outcome_from_judged([Verdict(v) for v in verdicts]) is want
+    assert (
+        outcome_from_judged([Vote(f"S{i}", True, Verdict(v)) for i, v in enumerate(verdicts)])
+        is want
+    )
 
 
 def test_unsettled_challenges_are_stated():
