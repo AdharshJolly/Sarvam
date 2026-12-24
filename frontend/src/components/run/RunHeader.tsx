@@ -59,6 +59,7 @@ export function RunHeader({
   onOpenDetails,
   onOpenActivity,
   onOpenSources,
+  onAsk,
 }: {
   run: Run | null;
   usage: BudgetUsage;
@@ -68,6 +69,7 @@ export function RunHeader({
   onOpenDetails: () => void;
   onOpenActivity: () => void;
   onOpenSources: () => void;
+  onAsk: () => void;
 }) {
   if (!run) {
     return (
@@ -98,6 +100,9 @@ export function RunHeader({
         <button type="button" className={LINK} onClick={onOpenActivity}>
           Activity log
         </button>
+        <Button size="sm" icon={<Icon name="Search" size={14} aria-hidden />} onClick={onAsk}>
+          Ask or search
+        </Button>
         {running ? (
           <div className="ml-auto max-sm:ml-0">
             <StopControl stopping={stopping} onStop={onStop} />

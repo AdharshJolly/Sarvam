@@ -1,7 +1,7 @@
 # Sarvam frontend architecture
 
 Bun + Vite + React 19 + Tailwind 4, TypeScript strict. Domain types come only from `@contracts/types`
-(generated from the Pydantic contracts). The UI talks to the backend through the seven REST endpoints plus SSE.
+(generated from the Pydantic contracts). The UI talks to the backend through the nine REST endpoints plus SSE.
 
 ## State flow
 

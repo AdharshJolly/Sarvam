@@ -389,6 +389,7 @@ export type Tasks = PlanTask[]
 export type Slots = PlanSlot[]
 export type Dimensions = PlanDimension[]
 export type Question1 = string
+export type AskedBy = (string | null)
 export type Id20 = string
 export type RunId11 = string
 export type Question2 = string
@@ -406,6 +407,7 @@ export type Unread = UnreadPaper[]
 export type PassagesSearched = number
 export type CostUsd8 = (number | null)
 export type Message = string
+export type Question3 = string
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "ReadDepth".
@@ -471,7 +473,7 @@ export type Reason4 = string
 export type TaskIds = string[]
 export type Id23 = string
 export type UserId1 = (string | null)
-export type Question3 = string
+export type Question4 = string
 /**
  * What a run researches (CL-41): a market decision on the web, or the scholarly literature.
  */
@@ -482,7 +484,7 @@ export type Constraints = (string | null)
 export type RunStatus1 = ("queued" | "running" | "completed" | "failed")
 export type StartedAt1 = string
 export type EndedAt1 = (string | null)
-export type Question4 = string
+export type Question5 = string
 /**
  * What a run researches (CL-41): a market decision on the web, or the scholarly literature.
  */
@@ -493,7 +495,7 @@ export type Budget1 = ({
 } | null)
 export type PinnedUrls = string[]
 export type Message1 = string
-export type Question5 = string
+export type Question6 = string
 export type Id24 = string
 export type RunId15 = string
 export type SlotId5 = string
@@ -522,9 +524,23 @@ export type LastEventId = number
  * via the `definition` "Screening".
  */
 export type Screening1 = ("found" | "included" | "relevant" | "excluded")
-export type SourceId5 = string
-export type Reason5 = string
+export type Kind1 = ("statement" | "passage" | "paper")
+export type Text3 = string
+export type Label3 = string
+export type Title3 = string
+export type Url5 = string
+export type Section2 = (string | null)
+export type ClaimId3 = (string | null)
+export type PassageId6 = (string | null)
+export type SourceId5 = (string | null)
+export type Note1 = string
+export type Query2 = string
+export type Terms = string[]
+export type Total1 = number
+export type Hits = SearchHit[]
 export type SourceId6 = string
+export type Reason5 = string
+export type SourceId7 = string
 export type Chars = number
 export type ContentHash1 = string
 /**
@@ -637,6 +653,7 @@ PlanDimension?: PlanDimension
 PlanSlot?: PlanSlot
 PlanTask?: PlanTask
 QuestionAnsweredPayload?: QuestionAnsweredPayload
+QuestionAsk?: QuestionAsk
 ReadDepth?: ReadDepth1
 Report?: Report
 ReportDraftPayload?: ReportDraftPayload
@@ -661,7 +678,9 @@ RunStatus?: RunStatus
 RunSummary?: RunSummary
 Scope?: Scope
 Screening?: Screening1
+SearchHit?: SearchHit
 SearchRecord?: SearchRecord
+SearchResults?: SearchResults
 Source?: Source
 SourceFailedPayload?: SourceFailedPayload
 SourceFetchedPayload?: SourceFetchedPayload
@@ -1426,6 +1445,7 @@ plan: Plan
  */
 export interface QuestionAnsweredPayload {
 question: Question1
+asked_by?: AskedBy
 answer?: (ResearchAnswer | null)
 failure?: (FailureType | null)
 message?: Message
@@ -1459,6 +1479,15 @@ paper_id: PaperId
 label: Label2
 title: Title2
 url: Url4
+}
+/**
+ * POST /api/runs/{id}/questions (CL-44).
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "QuestionAsk".
+ */
+export interface QuestionAsk {
+question: Question3
 }
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
@@ -1606,7 +1635,7 @@ task_ids: TaskIds
 export interface Run {
 id: Id23
 user_id?: UserId1
-question: Question3
+question: Question4
 research_type?: ResearchType1
 scope?: Scope
 mode: Mode
@@ -1643,7 +1672,7 @@ termination_reason?: (TerminationReason | null)
  * via the `definition` "RunCreate".
  */
 export interface RunCreate {
-question: Question4
+question: Question5
 research_type?: ResearchType2
 scope?: Scope
 mode?: Mode1
@@ -1663,7 +1692,7 @@ message: Message1
  * via the `definition` "RunStartedPayload".
  */
 export interface RunStartedPayload {
-question: Question5
+question: Question6
 mode: Mode
 budget: Budget
 }
@@ -1732,10 +1761,38 @@ stop?: (StopDecision | null)
 }
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "SearchHit".
+ */
+export interface SearchHit {
+kind: Kind1
+text: Text3
+label: Label3
+title?: Title3
+url?: Url5
+section?: Section2
+claim_id?: ClaimId3
+passage_id?: PassageId6
+source_id?: SourceId5
+note?: Note1
+}
+/**
+ * GET /api/runs/{id}/search (CL-44): word search over what the run stored; no model call.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "SearchResults".
+ */
+export interface SearchResults {
+query: Query2
+terms?: Terms
+total?: Total1
+hits?: Hits
+}
+/**
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "SourceFailedPayload".
  */
 export interface SourceFailedPayload {
-source_id: SourceId5
+source_id: SourceId6
 failure: FailureType
 reason: Reason5
 }
@@ -1744,7 +1801,7 @@ reason: Reason5
  * via the `definition` "SourceFetchedPayload".
  */
 export interface SourceFetchedPayload {
-source_id: SourceId6
+source_id: SourceId7
 chars: Chars
 content_hash: ContentHash1
 }

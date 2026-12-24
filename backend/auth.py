@@ -217,7 +217,14 @@ def update_user(
 
 
 def delete_user_account(conn: sqlite3.Connection, user_id: str) -> None:
-    """Delete the account and its sessions; past runs keep their data with user_id set to NULL."""
+    """Delete the account and its sessions; past runs keep their data with user_id set to NULL.
+    The text of the person's follow-up questions goes too; what they cost stays on record."""
+    conn.execute(
+        "UPDATE events SET payload_json = ? WHERE type = 'question.answered' AND"
+        " (json_extract(payload_json, '$.asked_by') = ?"
+        " OR run_id IN (SELECT id FROM runs WHERE user_id = ?))",
+        ('{"question": "", "message": "account deleted"}', user_id, user_id),
+    )
     conn.execute("UPDATE runs SET user_id = NULL WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM users WHERE id = ?", (user_id,))

@@ -208,6 +208,9 @@
     "QuestionAnsweredPayload": {
       "$ref": "#/$defs/QuestionAnsweredPayload"
     },
+    "QuestionAsk": {
+      "$ref": "#/$defs/QuestionAsk"
+    },
     "ReadDepth": {
       "$ref": "#/$defs/ReadDepth"
     },
@@ -280,8 +283,14 @@
     "Screening": {
       "$ref": "#/$defs/Screening"
     },
+    "SearchHit": {
+      "$ref": "#/$defs/SearchHit"
+    },
     "SearchRecord": {
       "$ref": "#/$defs/SearchRecord"
+    },
+    "SearchResults": {
+      "$ref": "#/$defs/SearchResults"
     },
     "Source": {
       "$ref": "#/$defs/Source"
@@ -2917,6 +2926,18 @@
           "title": "Question",
           "type": "string"
         },
+        "asked_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asked By"
+        },
         "answer": {
           "anyOf": [
             {
@@ -2949,6 +2970,23 @@
         "question"
       ],
       "title": "QuestionAnsweredPayload",
+      "type": "object"
+    },
+    "QuestionAsk": {
+      "additionalProperties": false,
+      "description": "POST /api/runs/{id}/questions (CL-44).",
+      "properties": {
+        "question": {
+          "maxLength": 1000,
+          "minLength": 3,
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "question"
+      ],
+      "title": "QuestionAsk",
       "type": "object"
     },
     "ReadDepth": {
@@ -3893,6 +3931,98 @@
       "title": "Screening",
       "type": "string"
     },
+    "SearchHit": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "statement",
+            "passage",
+            "paper"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "title": "Url",
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        },
+        "claim_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Claim Id"
+        },
+        "passage_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Passage Id"
+        },
+        "source_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Id"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text",
+        "label"
+      ],
+      "title": "SearchHit",
+      "type": "object"
+    },
     "SearchRecord": {
       "additionalProperties": false,
       "description": "One question put to one index, so the search can be repeated by somebody else.",
@@ -3959,6 +4089,40 @@
         "new_papers"
       ],
       "title": "SearchRecord",
+      "type": "object"
+    },
+    "SearchResults": {
+      "additionalProperties": false,
+      "description": "GET /api/runs/{id}/search (CL-44): word search over what the run stored; no model call.",
+      "properties": {
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "terms": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Terms",
+          "type": "array"
+        },
+        "total": {
+          "default": 0,
+          "title": "Total",
+          "type": "integer"
+        },
+        "hits": {
+          "items": {
+            "$ref": "#/$defs/SearchHit"
+          },
+          "title": "Hits",
+          "type": "array"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "SearchResults",
       "type": "object"
     },
     "Source": {

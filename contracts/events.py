@@ -215,6 +215,7 @@ class QuestionAnsweredPayload(Contract):
     """A follow-up question about a finished run: its answer, or why there is none."""
 
     question: str
+    asked_by: str | None = None  # user id: who may read it and whose quota it counts towards
     answer: ResearchAnswer | None = None
     failure: FailureType | None = None
     message: str = ""

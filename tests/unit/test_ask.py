@@ -254,18 +254,52 @@ def test_only_the_owner_asks_and_within_the_quota(client, run):
         assert client.post(url, json=body).status_code == 403
         assert client.post(url, json=body, headers=other).status_code == 403
         assert client.get(url, headers=other).status_code == 403
+        look = f"/api/runs/{run.id}/search?q=sleep"
+        assert client.get(look).status_code == 403
+        assert client.get(look, headers=other).status_code == 403
+        assert client.get(look, headers=mine).status_code == 200
         assert client.post(url, json=body, headers=mine).status_code == 201
         conn.execute("UPDATE users SET quota_usd=0.0001 WHERE id=?", (owner,))
         conn.commit()
         assert client.post(url, json=body, headers=mine).status_code == 403
+        conn.execute("UPDATE users SET quota_usd=NULL WHERE id=?", (owner,))
+        conn.commit()
+        assert client.delete("/api/auth/me", headers=mine).status_code < 300
+        # The run now belongs to nobody; what its owner asked is not left behind for others.
+        rows = conn.execute(
+            "SELECT payload_json FROM events WHERE run_id=? AND type='question.answered'", (run.id,)
+        ).fetchall()
+        assert not any(owner in r[0] or SLEEP in r[0] for r in rows)
+        assert client.get(url).json() == []
     finally:
         conn.execute("UPDATE runs SET user_id=NULL WHERE id=?", (run.id,))
         conn.commit()
 
 
+def test_a_question_about_an_unowned_run_counts_for_who_asked(client, run, monkeypatch):
+    made = client.post(
+        "/api/auth/register",
+        json={"email": "asker@example.org", "password": "secret-pass", "display_name": "A"},
+    ).json()
+    mine = {"Authorization": f"Bearer {made['token']}"}
+    url, body = f"/api/runs/{run.id}/questions", {"question": SLEEP}
+    model.use(honest)
+    made_id = client.post(url, json=body, headers=mine).json()["id"]
+    assert client.get("/api/auth/me/usage", headers=mine).json()["cost_usd"] == pytest.approx(0.002)
+    assert made_id in {a["id"] for a in client.get(url, headers=mine).json()}
+    assert made_id not in {a["id"] for a in client.get(url).json()}
+    monkeypatch.setattr(ask, "ANONYMOUS_QUESTIONS", 0)
+    assert client.post(url, json=body).status_code == 403
+    assert client.post(url, json=body, headers=mine).status_code == 201
+
+
 def test_a_finished_run_still_streams_to_its_end(client, run):
     events = read_events(client, run.id)
     assert events[-1]["type"] == "run.completed"
+    model.use(honest)
+    got(client, run)
+    later = client.get(f"/api/runs/{run.id}/events", params={"after": events[-1]["id"]})
+    assert "question.answered" not in later.text  # questions are the owner's own
 
 
 # ---------------------------------------------------------------- search

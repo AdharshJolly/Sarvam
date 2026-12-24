@@ -80,7 +80,7 @@ data), `Tabs`, `Dialog` (centre, or a drawer from an edge; modal or docked), `Ba
 - **Literature reviews (CL-41):** same views. Evidence lists papers (read, relevant but not read, left out) with
   their study details; Conflicts shows the points where studies disagree; the drawer shows the paper; the
   research files are under the verdict.
-- **Run details** and **Activity log** are drawers opened from the line under the question.
+- **Run details**, **Activity log** and **Ask or search** are drawers opened from the line under the question.
 - **Sign in, register, gates** share `auth/AuthLayout`.
 - **Landing:** states the promise, shows a report excerpt, lets the visitor try the quote rule on a real
   check, and lists the limits. Every made-up figure is labelled "Illustrative".

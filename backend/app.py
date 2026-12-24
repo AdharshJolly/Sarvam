@@ -176,6 +176,8 @@ def create_app(
         result = repo.build_run_summary(conn, run_id, usage)
         if result is None:
             raise HTTPException(status_code=404, detail=f"run {run_id} not found")
+        if handle and handle.gateway:  # read last: a finished run must not show earlier counts
+            result = result.model_copy(update={"usage": handle.gateway.usage()})
         return result
 
     @api.get("/health")
@@ -458,13 +460,19 @@ def create_app(
     ) -> SearchResults:
         """Words in the statements, passages and papers of a run. No model call, no cost."""
         conn = request.app.state.db
-        return ask.search(conn, require_run(conn, run_id), q, limit)
+        run = require_run(conn, run_id)
+        require_owner(run, request)
+        return ask.search(conn, run, q, limit)
 
     @api.get("/runs/{run_id}/questions")
     def list_questions(run_id: str, request: Request) -> list[ResearchAnswer]:
         conn = request.app.state.db
-        require_owner(require_run(conn, run_id), request)
-        return ask.list_answers(conn, run_id)
+        run = require_run(conn, run_id)
+        require_owner(run, request)
+        caller = get_current_user(request)
+        # The owner of a run, or an admin, reads every question put to it.
+        everything = run.user_id is not None or (caller is not None and caller.role == "admin")
+        return ask.list_answers(conn, run_id, caller.id if caller else None, everything=everything)
 
     @api.post("/runs/{run_id}/questions", status_code=201)
     async def ask_question(run_id: str, body: QuestionAsk, request: Request) -> ResearchAnswer:
@@ -484,14 +492,18 @@ def create_app(
         if run.status not in TERMINAL_STATUSES:
             raise HTTPException(status_code=409, detail="Wait until the research has finished")
         caller = get_current_user(request)
-        for user_id in {run.user_id, caller.id if caller else None} - {None}:
-            require_quota(conn, user_id)
+        if caller is not None:
+            require_quota(conn, caller.id)
+        elif len(ask.list_answers(conn, run_id)) >= ask.ANONYMOUS_QUESTIONS:
+            raise HTTPException(status_code=403, detail="Sign in to ask more about this research")
         asking = request.app.state.asking
         if run_id in asking:
             raise HTTPException(status_code=409, detail="The previous question is being answered")
         asking.add(run_id)
         try:
-            return await ask.answer(conn, run, question, settings, llm=ask_llm)
+            return await ask.answer(
+                conn, run, question, settings, llm=ask_llm, asked_by=caller.id if caller else None
+            )
         except BudgetExceeded as exc:
             raise HTTPException(
                 status_code=503,
@@ -575,6 +587,8 @@ async def _event_stream(
                         return
             for ev in events:
                 last, idle = ev.id, 0.0
+                if ev.type is EventType.QUESTION_ANSWERED:
+                    continue  # the owner's own questions; read through /questions (CL-44)
                 yield f"id: {ev.id}\ndata: {ev.model_dump_json()}\n\n"
                 if ev.type in TERMINAL_EVENTS:
                     return

@@ -150,10 +150,14 @@ def list_users(conn: sqlite3.Connection) -> list[AdminUserRow]:
         SELECT u.id, u.email, u.display_name, u.role, u.created_at, u.last_login_at,
                u.disabled, u.quota_usd,
                COUNT(DISTINCT r.id) AS run_count,
-               COALESCE(SUM(e.cost_usd), 0.0) AS cost_usd
+               COALESCE((
+                   SELECT SUM(e.cost_usd) FROM events e JOIN runs x ON x.id = e.run_id
+                   WHERE CASE WHEN e.type = 'question.answered'
+                         THEN json_extract(e.payload_json, '$.asked_by')
+                         ELSE x.user_id END = u.id
+               ), 0.0) AS cost_usd
         FROM users u
         LEFT JOIN runs r ON r.user_id = u.id
-        LEFT JOIN events e ON e.run_id = r.id
         GROUP BY u.id
         ORDER BY u.created_at DESC, u.id
         """

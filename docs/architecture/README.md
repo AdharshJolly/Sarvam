@@ -31,7 +31,7 @@ flowchart LR
 | Component | Location | Responsibility |
 | --- | --- | --- |
 | Frontend | `frontend/` | Renders run state from REST snapshots and the SSE event stream. Types come from `contracts/generated/`. |
-| API | `backend/app.py` | Creates runs, streams events, serves state, claim evidence, report (7 endpoints). |
+| API | `backend/app.py` | Creates runs, streams events, serves state, claim evidence, report, word search and questions (9 endpoints). |
 | Controller | `backend/controller.py` | Owns lifecycle, rounds, budgets, retries, wrap-up and the stop decision. |
 | ToolGateway | `backend/gateway/` | The only path to search, fetch, LLM. Budgets, SSRF guard, concurrency, typed errors, record/replay. |
 | Pipeline | `backend/pipeline/` | Question to stored sources, passages and quote-verified claims. |
@@ -58,6 +58,15 @@ come from `backend/scholar/`:
 The indexes sit behind `ToolGateway.find_papers` and `look_up` (`backend/gateway/scholar.py`), with the
 published rate limit of each service.
 
+## Questions about finished research (CL-44)
+
+`backend/ask.py` works on the stored text of one run and never searches or fetches.
+
+- `GET /api/runs/{id}/search`: word search (BM25, exact phrases in quotes) over statements, passages and unread papers. No model call.
+- `POST /api/runs/{id}/questions`: up to 28 passages go to the `answerer`. Code then drops every point without a stored word-for-word quote, or with a number its passage lacks; the `verifier` judges the rest, unseen by the answerer. No point left means "not covered". If the first look finds nothing, it is repeated once with other words for the same thing.
+- Reference-list text and retracted papers are never sent.
+- The answer and its cost are a `question.answered` event: outside the run's own usage, counted towards the quota of the person who asked, and kept out of the public event stream.
+
 ## Runtime lifecycle (10 states)
 
 PLAN -> DISCOVER -> ACQUIRE -> EXTRACT -> CLAIMS -> VERIFY -> ANALYZE -> CHALLENGE -> STOP POLICY -> SYNTHESIZE.
@@ -83,7 +92,7 @@ sequence except timestamps.
 
 ## Frontend / backend boundary
 
-The frontend talks to the backend only through the 7 API endpoints and the event stream, using types
+The frontend talks to the backend only through the 9 API endpoints and the event stream, using types
 generated from the Pydantic models. It never defines its own domain shapes.
 
 ## Status

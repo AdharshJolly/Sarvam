@@ -14,10 +14,12 @@ import type {
   ClaimEvidence,
   Mode,
   ReportView,
+  ResearchAnswer,
   Run,
   RunCreate,
   RunState,
   RunSummary,
+  SearchResults,
   UserCreate,
   UserLogin,
   UserPublic,
@@ -111,6 +113,11 @@ export interface RunApi {
   getClaim: (id: string, claimId: string) => Promise<ClaimEvidence>;
   getReport: (id: string) => Promise<ReportView>;
   stopRun: (id: string) => Promise<RunSummary>;
+  /** Word search over what the run stored. Free: no model call. */
+  searchRun: (id: string, q: string) => Promise<SearchResults>;
+  listQuestions: (id: string) => Promise<ResearchAnswer[]>;
+  /** Answers from the stored passages of the run. Uses model credits. */
+  askQuestion: (id: string, question: string) => Promise<ResearchAnswer>;
   listRuns: (page?: RunPage) => Promise<Run[]>;
 }
 
@@ -134,6 +141,9 @@ export const realApi: RunApi = {
   getState: (id) => request<RunState>(routes.state(id)),
   getClaim: (id, cid) => request<ClaimEvidence>(routes.claim(id, cid)),
   getReport: (id) => request<ReportView>(routes.report(id)),
+  searchRun: (id, q) => request<SearchResults>(routes.search(id, q)),
+  listQuestions: (id) => request<ResearchAnswer[]>(routes.questions(id)),
+  askQuestion: (id, question) => request<ResearchAnswer>(routes.questions(id), { method: "POST", body: JSON.stringify({ question }) }),
   stopRun: (id) => request<RunSummary>(routes.stop(id), { method: "POST" }),
   listRuns: (page?: RunPage) => request<Run[]>(runsPath(page)),
 };

@@ -12,6 +12,7 @@ import { Landing } from "../Landing";
 import { MockControls } from "../MockControls";
 import { RunDetails } from "../run/RunDetails";
 import { RunHeader } from "../run/RunHeader";
+import { AskPanel } from "../ask/AskPanel";
 import { ChallengePanel } from "../panels/ChallengePanel";
 import { ConflictsPanel } from "../panels/ConflictsPanel";
 import { type EvidenceSection, EvidenceTab } from "../panels/EvidenceTab";
@@ -65,7 +66,7 @@ function Shell() {
   const [slotFilter, setSlotFilter] = useState<string | null>(null);
   const [evidenceSection, setEvidenceSection] = useState<EvidenceSection>("statements");
   const [activityFilter, setActivityFilter] = useState<DockFilter>("all");
-  const [sheet, setSheet] = useState<"details" | "activity" | null>(null);
+  const [sheet, setSheet] = useState<"details" | "activity" | "ask" | null>(null);
 
   const run = view.run;
   const running = run?.status === "running" || run?.status === "queued";
@@ -203,6 +204,7 @@ function Shell() {
               onOpenDetails={() => setSheet("details")}
               onOpenActivity={() => openActivity("all")}
               onOpenSources={goSources}
+              onAsk={() => setSheet("ask")}
             />
             <div className="mt-6 min-h-screen">
               <CenterTabs
@@ -242,6 +244,15 @@ function Shell() {
           <BottomTabBar active={tab} onChange={setTab} counts={counts} />
           <Dialog isOpen={sheet === "details"} onClose={() => setSheet(null)} title="Run details" placement="right">
             <RunDetails onOpenMeter={(k: MeterKind) => openActivity(k)} />
+          </Dialog>
+          <Dialog isOpen={sheet === "ask"} onClose={() => setSheet(null)} title="Ask or search this research" placement="right">
+            <AskPanel
+              key={runId}
+              onOpenClaim={(id) => {
+                setSheet(null);
+                ev.open([id]);
+              }}
+            />
           </Dialog>
           <Dialog isOpen={sheet === "activity"} onClose={() => setSheet(null)} title="Activity log" placement="right">
             <ActivityTimeline

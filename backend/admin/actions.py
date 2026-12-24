@@ -144,11 +144,13 @@ def delete_user(conn: sqlite3.Connection, actor: UserPublic, user_id: str) -> No
 
 
 def user_spend(conn: sqlite3.Connection, user_id: str) -> float:
-    """Total metered cost of a user's runs, from the audit log."""
+    """Total metered cost of a user's runs and of the questions they asked, from the audit log."""
     return float(
         conn.execute(
             "SELECT COALESCE(SUM(e.cost_usd), 0.0) FROM events e"
-            " JOIN runs r ON r.id = e.run_id WHERE r.user_id = ?",
+            " JOIN runs r ON r.id = e.run_id"
+            " WHERE CASE WHEN e.type = 'question.answered'"
+            " THEN json_extract(e.payload_json, '$.asked_by') ELSE r.user_id END = ?",
             (user_id,),
         ).fetchone()[0]
     )

@@ -51,6 +51,7 @@ from contracts.models import (
 PASSAGES = 28  # sent with a question, about 6,000 tokens
 PER_SOURCE = 6  # so that one long paper cannot fill the list
 UNREAD = 3
+ANONYMOUS_QUESTIONS = 20  # for a run nobody owns: no account, so no quota, pays for them
 WHOLE = "ALL"  # the judge's name for all quoted passages together, for the short answer
 ASK_BUDGET = Budget(
     max_searches=0,
@@ -302,13 +303,16 @@ def search(conn: sqlite3.Connection, run: Run, query: str, limit: int = 30) -> S
 # ---------------------------------------------------------------- answers
 
 
-def list_answers(conn: sqlite3.Connection, run_id: str) -> list[ResearchAnswer]:
-    """Newest first. A question that failed has no answer; its reason is in the activity log."""
+def list_answers(
+    conn: sqlite3.Connection, run_id: str, reader: str | None = None, *, everything: bool = False
+) -> list[ResearchAnswer]:
+    """Newest first: the reader's own questions and those asked by nobody signed in. A question
+    that failed has no answer; its reason is in the activity log."""
     out = []
     for e in read_events(conn, run_id):
         if e.type is EventType.QUESTION_ANSWERED:
             payload = QuestionAnsweredPayload.model_validate(e.payload)
-            if payload.answer:
+            if payload.answer and (everything or payload.asked_by in (None, reader)):
                 out.append(payload.answer)
     return out[::-1]
 
@@ -413,7 +417,13 @@ async def _judged(
 
 
 async def answer(
-    conn: sqlite3.Connection, run: Run, question: str, settings: Settings, *, llm: Any = None
+    conn: sqlite3.Connection,
+    run: Run,
+    question: str,
+    settings: Settings,
+    *,
+    llm: Any = None,
+    asked_by: str | None = None,
 ) -> ResearchAnswer:
     """Answer one question from the run's stored passages. The event records the outcome and the
     cost, also when it fails; a typed GatewayError then goes on to the caller."""
@@ -478,6 +488,7 @@ async def answer(
                 EventType.QUESTION_ANSWERED,
                 payload=QuestionAnsweredPayload(
                     question=question,
+                    asked_by=asked_by,
                     answer=result,
                     failure=failed.failure if failed else None,
                     message=failed.message if failed else "",

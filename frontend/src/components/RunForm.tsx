@@ -24,12 +24,12 @@ const PAPER_EXAMPLES = [
 ];
 
 const KINDS: Array<{ kind: ResearchType; title: string; text: string }> = [
-  { kind: "market", title: "The web", text: "News, reports, official pages and company sites. For markets, prices, rules and plans." },
   {
     kind: "academic",
     title: "Research papers",
     text: "Published studies, checked for retractions. Gives a literature review with an evidence table and references.",
   },
+  { kind: "market", title: "The web", text: "News, reports, official pages and company sites. For markets, prices, rules and plans." },
 ];
 
 const MODES: Array<{ mode: Mode; title: string; text: string }> = [
@@ -89,6 +89,7 @@ export function RunForm() {
   const liveDisabled = server !== null && !server.liveAvailable;
   const academicDisabled = server !== null && !server.academicAvailable;
   const [kind, setKind] = useState<ResearchType>(draft?.researchType ?? "market");
+  const [kindTouched, setKindTouched] = useState(false);
   const academic = kind === "academic";
   const [chosenMode, setMode] = useState<Mode>(() => initialMode(server, !!draft));
   const [modeTouched, setModeTouched] = useState(false);
@@ -101,6 +102,13 @@ export function RunForm() {
   useEffect(() => {
     if (server && !modeTouched) setMode(initialMode(server, !!draft));
   }, [server, modeTouched, draft]);
+
+  // Research papers are the usual choice, once the server is known to be able to read them. Until
+  // then the form stays on the recorded web demo, which costs nothing.
+  const papersReady = server?.academicAvailable ?? false;
+  useEffect(() => {
+    if (papersReady && !kindTouched && !draft) setKind("academic");
+  }, [papersReady, kindTouched, draft]);
 
   // The recording matches the demo question with an empty scope; picking the demo fills it in.
   const chooseMode = (next: Mode) => {
@@ -120,6 +128,7 @@ export function RunForm() {
   const examples = academic ? PAPER_EXAMPLES : EXAMPLES;
   const chooseKind = (next: ResearchType) => {
     if (next === "academic" && academicDisabled) return;
+    setKindTouched(true);
     setKind(next);
     // An example of the other kind is no longer a useful starting point; the person's own words are.
     const old = next === "academic" ? EXAMPLES : PAPER_EXAMPLES;

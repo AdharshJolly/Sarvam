@@ -231,6 +231,19 @@ export const mockApi: RunApi = {
     restart(r);
     return summaryOf(r);
   },
+  async searchRun(id, q) {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = Object.values(viewOf(ensureRun(id)).claims)
+      .filter((c) => words.every((w) => `${c.text} ${c.quote}`.toLowerCase().includes(w)))
+      .map((c) => ({ kind: "statement" as const, text: c.text, label: "Mock source", claim_id: c.id }));
+    return { query: q, terms: words, total: hits.length, hits };
+  },
+  async listQuestions() {
+    return [];
+  },
+  async askQuestion() {
+    throw new ApiError(409, "409 Conflict", "Questions need real research; this is mock data");
+  },
   async listRuns(page) {
     const all = Array.from(runs.values()).map((r) => baseRun(r)).reverse();
     const offset = page?.offset ?? 0;

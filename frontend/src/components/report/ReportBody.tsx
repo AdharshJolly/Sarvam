@@ -274,7 +274,7 @@ export function ReportBody({ nodes, resolvable, onCite, onOpen, preview, sourceO
   };
 
   return (
-    <div className="font-display max-w-[70ch] text-lg leading-relaxed">
+    <div className="font-display max-w-[70ch] wrap-break-word text-lg leading-relaxed">
       {layout.main.map(block)}
       {layout.reference.length > 0 ? (
         <div className="mt-14 border-t border-border-hairline">
