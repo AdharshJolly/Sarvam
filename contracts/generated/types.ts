@@ -118,6 +118,9 @@ export type CostKnown = boolean
 export type Limit1 = string
 export type Used = number
 export type Max = number
+export type Value = string
+export type Quote = string
+export type PassageId = string
 export type Id5 = string
 export type RunId1 = string
 export type Round1 = number
@@ -134,7 +137,7 @@ export type FollowupTaskIds = string[]
 export type ChallengeOutcome = ("strengthened" | "weakened" | "unresolved")
 export type ChallengeId = string
 export type ClaimId = string
-export type PassageId = string
+export type PassageId1 = string
 export type SourceId = string
 export type Url = string
 export type Id6 = string
@@ -147,16 +150,25 @@ export type Attribute = (string | null)
 export type ValueNum = (number | null)
 export type Unit = (string | null)
 export type Period = (string | null)
-export type Quote = string
-export type PassageId1 = string
+export type Quote1 = string
+export type PassageId2 = string
 export type QuoteVerified = boolean
 export type ClaimStatus = ("pending" | "supported" | "partial" | "contested" | "rejected")
+export type Secondhand = boolean
+/**
+ * What a study's own result says about the statement a slot tests.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "Stance".
+ */
+export type Stance = ("for" | "against" | "no_effect" | "mixed")
 export type Id7 = string
 export type SourceId1 = string
 export type Idx = number
 export type Text1 = string
 export type CharStart = number
 export type CharEnd = number
+export type Section = (string | null)
 export type QuoteStart = (number | null)
 export type QuoteEnd = (number | null)
 export type Id8 = string
@@ -189,9 +201,46 @@ export type MemberSourceIds = string[]
 export type Verdict = ("supports" | "partial" | "contradicts" | "irrelevant")
 export type VerdictRationale = string
 export type Independence = ("established" | "unestablished")
+export type Id10 = string
+export type RunId5 = string
+export type SourceId2 = (string | null)
+export type Title = string
+export type Authors = string[]
+export type Year = (number | null)
+export type Venue = (string | null)
+export type Volume = (string | null)
+export type Issue = (string | null)
+export type Pages = (string | null)
+export type Doi = (string | null)
+export type ArxivId = (string | null)
+export type Pmid = (string | null)
+export type Pmcid = (string | null)
+export type OpenalexId = (string | null)
+export type Url2 = string
+export type WorkType = string
+export type PaperVersion = ("published" | "preprint" | "other")
+export type CitedBy = (number | null)
+export type FoundBy = ("search" | "reference" | "citation" | "reader")
+export type Round3 = number
+export type SlotIds = string[]
+/**
+ * Where a paper stands in the selection of studies.
+ */
+export type Screening = ("found" | "included" | "relevant" | "excluded")
+export type ScreeningReason = string
+export type Relevance = (number | null)
+/**
+ * How a paper produced its result (CL-41).
+ */
+export type StudyDesign = ("systematic_review" | "randomised_trial" | "experiment" | "benchmark" | "cohort" | "case_control" | "cross_sectional" | "modelling" | "qualitative" | "case_report" | "theoretical" | "narrative_review" | "opinion" | "unknown")
+export type Retraction = ("clear" | "retracted" | "concern" | "corrected" | "unchecked")
+export type RetractionNote = (string | null)
+export type ReadDepth = ("full_text" | "abstract_only" | "not_read")
+export type TextFrom = (string | null)
+export type SampleSize = (number | null)
 export type SlotId1 = string
-export type PassageId2 = (string | null)
-export type Quote1 = string
+export type PassageId3 = (string | null)
+export type Quote2 = string
 export type Failure = "CLAIM_REJECTED"
 export type Reason = string
 /**
@@ -201,8 +250,8 @@ export type Reason = string
 export type ClaimStatus1 = ("pending" | "supported" | "partial" | "contested" | "rejected")
 export type ClaimId1 = string
 export type Rationale = string
-export type Id10 = string
-export type RunId5 = string
+export type Id11 = string
+export type RunId6 = string
 export type SlotId2 = string
 export type ClaimA = string
 export type ClaimB = string
@@ -220,9 +269,9 @@ export type ConflictKind1 = ("unit_error" | "scope_difference" | "temporal" | "d
  * via the `definition` "ConflictStatus".
  */
 export type ConflictStatus1 = ("open" | "explained")
-export type Id11 = string
-export type RunId6 = string
-export type Round3 = number
+export type Id12 = string
+export type RunId7 = string
+export type Round4 = number
 export type SlotId3 = string
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
@@ -233,7 +282,7 @@ export type IndependentOrigins = number
 export type SupportingClaims = number
 export type OpenConflicts = number
 export type Reason1 = string
-export type Round4 = number
+export type Round5 = number
 export type Cells = CoverageCell[]
 export type DimensionId = string
 export type Reason2 = string
@@ -241,29 +290,29 @@ export type Rollups = DimensionRollup[]
 export type Green = number
 export type Amber = number
 export type Red = number
-export type Id12 = string
-export type RunId7 = string
+export type Id13 = string
+export type RunId8 = string
 export type Name = string
 export type Description = string
 export type Critical = boolean
-export type Id13 = number
-export type RunId8 = string
+export type Id14 = number
+export type RunId9 = string
 export type Ts2 = string
-export type Round5 = number
+export type Round6 = number
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "EventType".
  */
-export type EventType = ("run.started" | "phase.entered" | "plan.created" | "task.started" | "source.found" | "source.fetched" | "source.failed" | "passages.created" | "claim.created" | "claim.rejected" | "claim.verified" | "origin.updated" | "conflict.detected" | "coverage.updated" | "round.started" | "challenge.created" | "challenge.outcome" | "stop.decided" | "report.draft" | "report.verified" | "budget.warning" | "run.completed" | "run.failed")
+export type EventType = ("run.started" | "phase.entered" | "plan.created" | "task.started" | "source.found" | "source.fetched" | "source.failed" | "passages.created" | "claim.created" | "claim.rejected" | "claim.verified" | "origin.updated" | "conflict.detected" | "coverage.updated" | "round.started" | "challenge.created" | "challenge.outcome" | "stop.decided" | "report.draft" | "report.verified" | "budget.warning" | "review.updated" | "run.completed" | "run.failed")
 export type StepMs = (number | null)
 export type Tokens6 = (number | null)
 export type CostUsd7 = (number | null)
-export type Id14 = string
-export type ClaimId2 = string
-export type PassageId3 = string
-export type VerdictRationale1 = string
 export type Id15 = string
-export type RunId9 = string
+export type ClaimId2 = string
+export type PassageId4 = string
+export type VerdictRationale1 = string
+export type Id16 = string
+export type RunId10 = string
 export type DimensionId1 = string
 export type Name1 = string
 export type Description1 = string
@@ -271,6 +320,18 @@ export type Critical1 = boolean
 export type Attributes = string[]
 export type MinIndependent = number
 export type PrimaryOk = boolean
+export type SlotId4 = string
+/**
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "Strength".
+ */
+export type Strength = ("high" | "moderate" | "low" | "very_low" | "none")
+export type Reasons = string[]
+export type Studies = number
+export type StudiesFor = number
+export type StudiesAgainst = number
+export type StudiesNoEffect = number
+export type StudiesMixed = number
 /**
  * Typed failure states. No silent failures (NFR-04).
  * 
@@ -280,10 +341,20 @@ export type PrimaryOk = boolean
 export type FailureType = ("RATE_LIMITED" | "SOURCE_UNAVAILABLE" | "SOURCE_EMPTY" | "STEP_FAILED" | "CLAIM_REJECTED" | "BLOCKED")
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "FoundBy".
+ */
+export type FoundBy1 = ("search" | "reference" | "citation" | "reader")
+/**
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "OriginMethod".
  */
 export type OriginMethod1 = ("domain" | "near_duplicate" | "shared_number" | "attribution" | "none")
-export type SourceId2 = string
+/**
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "PaperVersion".
+ */
+export type PaperVersion1 = ("published" | "preprint" | "other")
+export type SourceId3 = string
 export type Count = number
 /**
  * Lifecycle phase announced by the phase.entered event (FR-22).
@@ -293,43 +364,92 @@ export type Count = number
  */
 export type Phase = ("PLAN" | "DISCOVER" | "ACQUIRE" | "EXTRACT" | "CLAIMS" | "VERIFY" | "ANALYZE" | "CHALLENGE" | "STOP_POLICY" | "SYNTHESIZE")
 export type Reason3 = string
-export type Id16 = string
+export type Id17 = string
 export type Name2 = string
 export type Description2 = string
 export type Critical2 = boolean
-export type Id17 = string
+export type Id18 = string
 export type Name3 = string
 export type Description3 = string
 export type Critical3 = boolean
 export type Attributes1 = string[]
 export type MinIndependent1 = number
 export type PrimaryOk1 = boolean
-export type Id18 = string
+export type Id19 = string
 export type Query = string
 export type Tasks = PlanTask[]
 export type Slots = PlanSlot[]
 export type Dimensions = PlanDimension[]
-export type Id19 = string
-export type RunId10 = string
+/**
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "ReadDepth".
+ */
+export type ReadDepth1 = ("full_text" | "abstract_only" | "not_read")
+export type Id20 = string
+export type RunId11 = string
 export type Version = number
 export type Markdown = string
 export type DroppedSentences = string[]
 export type Version1 = number
 export type Version2 = number
 export type DroppedCount = number
-export type RunId11 = string
+export type RunId12 = string
 export type Version3 = number
 export type Markdown1 = string
 export type DroppedSentences1 = string[]
 export type Citations = CitationRef[]
-export type Round6 = number
-export type Rollups1 = DimensionRollup[]
+/**
+ * What a run researches (CL-41): a market decision on the web, or the scholarly literature.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "ResearchType".
+ */
+export type ResearchType = ("market" | "academic")
+/**
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "Retraction".
+ */
+export type Retraction1 = ("clear" | "retracted" | "concern" | "corrected" | "unchecked")
+export type ReviewQuestion = string
+export type Include = string[]
+export type Exclude = string[]
+export type Fields = string[]
+export type YearFrom = (number | null)
+export type YearTo = (number | null)
+export type Papers = Paper[]
+export type Id21 = number
+export type RunId13 = string
 export type Round7 = number
+export type Provider = string
+export type Kind = string
+export type Query1 = string
+export type Ts3 = string
+export type Results = number
+export type NewPapers = number
+export type Failure1 = (string | null)
+export type Searches1 = SearchRecord[]
+export type Strength1 = EvidenceStrength[]
+export type Found = number
+export type Unique = number
+export type Excluded = number
+export type RelevantNotRead = number
+export type NotRetrieved = number
+export type ReadFullText = number
+export type ReadAbstract = number
+export type Cited = number
+export type Note = string
+export type Round8 = number
+export type Rollups1 = DimensionRollup[]
+export type Round9 = number
 export type Reason4 = string
 export type TaskIds = string[]
-export type Id20 = string
+export type Id22 = string
 export type UserId1 = (string | null)
 export type Question1 = string
+/**
+ * What a run researches (CL-41): a market decision on the web, or the scholarly literature.
+ */
+export type ResearchType1 = ("market" | "academic")
 export type Geography = (string | null)
 export type TimeHorizon = (string | null)
 export type Constraints = (string | null)
@@ -337,6 +457,10 @@ export type RunStatus1 = ("queued" | "running" | "completed" | "failed")
 export type StartedAt1 = string
 export type EndedAt1 = (string | null)
 export type Question2 = string
+/**
+ * What a run researches (CL-41): a market decision on the web, or the scholarly literature.
+ */
+export type ResearchType2 = ("market" | "academic")
 export type Mode1 = ("LIVE" | "REPLAY")
 export type Budget1 = ({
 [k: string]: number
@@ -344,13 +468,13 @@ export type Budget1 = ({
 export type PinnedUrls = string[]
 export type Message = string
 export type Question3 = string
-export type Id21 = string
-export type RunId12 = string
-export type SlotId4 = string
+export type Id23 = string
+export type RunId14 = string
+export type SlotId5 = string
 export type QueryText = string
 export type AltQuery = (string | null)
 export type TaskKind = ("initial" | "gap" | "challenge")
-export type Round8 = number
+export type Round10 = number
 export type Status1 = string
 export type Tasks1 = Task[]
 export type Sources = Source[]
@@ -365,9 +489,16 @@ export type ChallengeRoundsCompleted = number
 export type Caveats = string[]
 export type ReportVersion = (number | null)
 export type LastEventId = number
-export type SourceId3 = string
-export type Reason5 = string
+/**
+ * Where a paper stands in the selection of studies.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "Screening".
+ */
+export type Screening1 = ("found" | "included" | "relevant" | "excluded")
 export type SourceId4 = string
+export type Reason5 = string
+export type SourceId5 = string
 export type Chars = number
 export type ContentHash1 = string
 /**
@@ -383,12 +514,19 @@ export type SourceStatus1 = ("found" | "fetched" | "SOURCE_UNAVAILABLE" | "SOURC
  */
 export type SourceType1 = ("regulator" | "scholarly" | "company_primary" | "news" | "blog" | "unknown")
 /**
+ * How a paper produced its result (CL-41).
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "StudyDesign".
+ */
+export type StudyDesign1 = ("systematic_review" | "randomised_trial" | "experiment" | "benchmark" | "cohort" | "case_control" | "cross_sectional" | "modelling" | "qualitative" | "case_report" | "theoretical" | "narrative_review" | "opinion" | "unknown")
+/**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "TaskKind".
  */
 export type TaskKind1 = ("initial" | "gap" | "challenge")
 export type TaskId1 = string
-export type SlotId5 = string
+export type SlotId6 = string
 export type QueryText1 = string
 export type Reason6 = string
 export type Email2 = string
@@ -426,6 +564,7 @@ AuthResponse?: AuthResponse
 Budget?: Budget
 BudgetUsage?: BudgetUsage
 BudgetWarningPayload?: BudgetWarningPayload
+CardField?: CardField
 Challenge?: Challenge
 ChallengeCreatedPayload?: ChallengeCreatedPayload
 ChallengeOutcome?: ChallengeOutcome
@@ -451,12 +590,16 @@ Event?: Event
 EventType?: EventType
 EvidenceLink?: EvidenceLink
 EvidenceSlot?: EvidenceSlot
+EvidenceStrength?: EvidenceStrength
 FailureType?: FailureType
 FinalState?: FinalState
+FoundBy?: FoundBy1
 Mode?: Mode
 Origin?: Origin
 OriginMethod?: OriginMethod1
 OriginUpdatedPayload?: OriginUpdatedPayload
+Paper?: Paper
+PaperVersion?: PaperVersion1
 Passage?: Passage
 PassagesCreatedPayload?: PassagesCreatedPayload
 Phase?: Phase
@@ -466,10 +609,17 @@ PlanCreatedPayload?: PlanCreatedPayload
 PlanDimension?: PlanDimension
 PlanSlot?: PlanSlot
 PlanTask?: PlanTask
+ReadDepth?: ReadDepth1
 Report?: Report
 ReportDraftPayload?: ReportDraftPayload
 ReportVerifiedPayload?: ReportVerifiedPayload
 ReportView?: ReportView
+ResearchType?: ResearchType
+Retraction?: Retraction1
+Review?: Review
+ReviewCounts?: ReviewCounts
+ReviewProtocol?: ReviewProtocol
+ReviewUpdatedPayload?: ReviewUpdatedPayload
 RoundRollups?: RoundRollups
 RoundStartedPayload?: RoundStartedPayload
 Run?: Run
@@ -481,14 +631,20 @@ RunState?: RunState
 RunStatus?: RunStatus
 RunSummary?: RunSummary
 Scope?: Scope
+Screening?: Screening1
+SearchRecord?: SearchRecord
 Source?: Source
 SourceFailedPayload?: SourceFailedPayload
 SourceFetchedPayload?: SourceFetchedPayload
 SourceFoundPayload?: SourceFoundPayload
 SourceStatus?: SourceStatus1
 SourceType?: SourceType1
+Stance?: Stance
 StopDecidedPayload?: StopDecidedPayload
 StopDecision?: StopDecision
+Strength?: Strength
+StudyCard?: StudyCard
+StudyDesign?: StudyDesign1
 Task?: Task
 TaskKind?: TaskKind1
 TaskStartedPayload?: TaskStartedPayload
@@ -778,6 +934,17 @@ used: Used
 max: Max
 }
 /**
+ * One field of a study card. Every value carries the words of the paper it comes from.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "CardField".
+ */
+export interface CardField {
+value: Value
+quote: Quote
+passage_id: PassageId
+}
+/**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "Challenge".
  */
@@ -814,7 +981,7 @@ outcome: ChallengeOutcome
  */
 export interface CitationRef {
 claim_id: ClaimId
-passage_id: PassageId
+passage_id: PassageId1
 source_id: SourceId
 url: Url
 }
@@ -833,10 +1000,12 @@ attribute?: Attribute
 value_num?: ValueNum
 unit?: Unit
 period?: Period
-quote: Quote
-passage_id: PassageId1
+quote: Quote1
+passage_id: PassageId2
 quote_verified?: QuoteVerified
 status?: ClaimStatus
+secondhand?: Secondhand
+stance?: (Stance | null)
 }
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
@@ -861,6 +1030,7 @@ origin?: (Origin | null)
 verdict?: (Verdict | null)
 verdict_rationale?: VerdictRationale
 independence?: Independence
+paper?: (Paper | null)
 }
 /**
  * Immutable citation target.
@@ -875,6 +1045,7 @@ idx: Idx
 text: Text1
 char_start: CharStart
 char_end: CharEnd
+section?: Section
 }
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
@@ -909,13 +1080,72 @@ method?: OriginMethod
 member_source_ids?: MemberSourceIds
 }
 /**
+ * A scholarly work the run found, with where it stands. `source_id` is set once chosen.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "Paper".
+ */
+export interface Paper {
+id: Id10
+run_id: RunId5
+source_id?: SourceId2
+title: Title
+authors?: Authors
+year?: Year
+venue?: Venue
+volume?: Volume
+issue?: Issue
+pages?: Pages
+doi?: Doi
+arxiv_id?: ArxivId
+pmid?: Pmid
+pmcid?: Pmcid
+openalex_id?: OpenalexId
+url: Url2
+work_type?: WorkType
+version?: PaperVersion
+cited_by?: CitedBy
+found_by?: FoundBy
+round?: Round3
+slot_ids?: SlotIds
+screening?: Screening
+screening_reason?: ScreeningReason
+relevance?: Relevance
+design?: StudyDesign
+retraction?: Retraction
+retraction_note?: RetractionNote
+read_depth?: ReadDepth
+text_from?: TextFrom
+card?: (StudyCard | null)
+}
+/**
+ * What a paper reports about its own study. A field that is None was not found in the text.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "StudyCard".
+ */
+export interface StudyCard {
+aim?: (CardField | null)
+sample?: (CardField | null)
+setting?: (CardField | null)
+method?: (CardField | null)
+comparison?: (CardField | null)
+outcome?: (CardField | null)
+result?: (CardField | null)
+uncertainty?: (CardField | null)
+limitations?: (CardField | null)
+funding?: (CardField | null)
+data_source?: (CardField | null)
+sample_size?: SampleSize
+}
+/**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "ClaimRejectedPayload".
  */
 export interface ClaimRejectedPayload {
 slot_id: SlotId1
-passage_id?: PassageId2
-quote: Quote1
+passage_id?: PassageId3
+quote: Quote2
 failure?: Failure
 reason: Reason
 }
@@ -933,8 +1163,8 @@ rationale: Rationale
  * via the `definition` "Conflict".
  */
 export interface Conflict {
-id: Id10
-run_id: RunId5
+id: Id11
+run_id: RunId6
 slot_id: SlotId2
 claim_a: ClaimA
 claim_b: ClaimB
@@ -957,9 +1187,9 @@ conflict: Conflict
  * via the `definition` "CoverageCell".
  */
 export interface CoverageCell {
-id: Id11
-run_id: RunId6
-round: Round3
+id: Id12
+run_id: RunId7
+round: Round4
 slot_id: SlotId3
 state: CoverageState
 independent_origins?: IndependentOrigins
@@ -972,7 +1202,7 @@ reason: Reason1
  * via the `definition` "CoverageUpdatedPayload".
  */
 export interface CoverageUpdatedPayload {
-round: Round4
+round: Round5
 cells: Cells
 rollups: Rollups
 }
@@ -999,8 +1229,8 @@ red?: Red
  * via the `definition` "Dimension".
  */
 export interface Dimension {
-id: Id12
-run_id: RunId7
+id: Id13
+run_id: RunId8
 name: Name
 description?: Description
 critical?: Critical
@@ -1012,10 +1242,10 @@ critical?: Critical
  * via the `definition` "Event".
  */
 export interface Event {
-id: Id13
-run_id: RunId8
+id: Id14
+run_id: RunId9
 ts: Ts2
-round?: Round5
+round?: Round6
 type: EventType
 step_ms?: StepMs
 tokens?: Tokens6
@@ -1030,9 +1260,9 @@ export interface Payload {
  * via the `definition` "EvidenceLink".
  */
 export interface EvidenceLink {
-id: Id14
+id: Id15
 claim_id: ClaimId2
-passage_id: PassageId3
+passage_id: PassageId4
 verdict: Verdict
 verdict_rationale?: VerdictRationale1
 }
@@ -1043,8 +1273,8 @@ verdict_rationale?: VerdictRationale1
  * via the `definition` "EvidenceSlot".
  */
 export interface EvidenceSlot {
-id: Id15
-run_id: RunId9
+id: Id16
+run_id: RunId10
 dimension_id: DimensionId1
 name: Name1
 description: Description1
@@ -1052,6 +1282,22 @@ critical?: Critical1
 attributes?: Attributes
 min_independent?: MinIndependent
 primary_ok?: PrimaryOk
+}
+/**
+ * How far the studies behind one slot can be trusted, and why. Worked out by code.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "EvidenceStrength".
+ */
+export interface EvidenceStrength {
+slot_id: SlotId4
+strength: Strength
+reasons?: Reasons
+studies?: Studies
+studies_for?: StudiesFor
+studies_against?: StudiesAgainst
+studies_no_effect?: StudiesNoEffect
+studies_mixed?: StudiesMixed
 }
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
@@ -1065,7 +1311,7 @@ origin: Origin
  * via the `definition` "PassagesCreatedPayload".
  */
 export interface PassagesCreatedPayload {
-source_id: SourceId2
+source_id: SourceId3
 count: Count
 }
 /**
@@ -1091,7 +1337,7 @@ budget: Budget
  * via the `definition` "PlanDimension".
  */
 export interface PlanDimension {
-id: Id16
+id: Id17
 name: Name2
 description?: Description2
 critical: Critical2
@@ -1102,7 +1348,7 @@ slots?: Slots
  * via the `definition` "PlanSlot".
  */
 export interface PlanSlot {
-id: Id17
+id: Id18
 name: Name3
 description: Description3
 critical: Critical3
@@ -1116,7 +1362,7 @@ tasks?: Tasks
  * via the `definition` "PlanTask".
  */
 export interface PlanTask {
-id: Id18
+id: Id19
 query: Query
 }
 /**
@@ -1131,8 +1377,8 @@ plan: Plan
  * via the `definition` "Report".
  */
 export interface Report {
-id: Id19
-run_id: RunId10
+id: Id20
+run_id: RunId11
 version: Version
 markdown: Markdown
 certainty_state?: (FinalState | null)
@@ -1161,7 +1407,7 @@ certainty_state?: (FinalState | null)
  * via the `definition` "ReportView".
  */
 export interface ReportView {
-run_id: RunId11
+run_id: RunId12
 version: Version3
 markdown: Markdown1
 certainty_state?: (FinalState | null)
@@ -1169,11 +1415,91 @@ dropped_sentences?: DroppedSentences1
 citations?: Citations
 }
 /**
+ * Everything an academic run knows about its literature.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "Review".
+ */
+export interface Review {
+protocol?: (ReviewProtocol | null)
+papers?: Papers
+searches?: Searches1
+strength?: Strength1
+counts?: ReviewCounts
+}
+/**
+ * Decided before the first search: what counts as a relevant study.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "ReviewProtocol".
+ */
+export interface ReviewProtocol {
+review_question: ReviewQuestion
+include?: Include
+exclude?: Exclude
+fields?: Fields
+year_from?: YearFrom
+year_to?: YearTo
+propositions?: Propositions
+}
+export interface Propositions {
+[k: string]: string
+}
+/**
+ * One question put to one index, so the search can be repeated by somebody else.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "SearchRecord".
+ */
+export interface SearchRecord {
+id: Id21
+run_id: RunId13
+round: Round7
+provider: Provider
+kind: Kind
+query: Query1
+ts: Ts3
+results: Results
+new_papers: NewPapers
+failure?: Failure1
+}
+/**
+ * The flow of papers through the review, in the order of a PRISMA diagram.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "ReviewCounts".
+ */
+export interface ReviewCounts {
+found?: Found
+unique?: Unique
+excluded?: Excluded
+excluded_reasons?: ExcludedReasons
+relevant_not_read?: RelevantNotRead
+not_retrieved?: NotRetrieved
+read_full_text?: ReadFullText
+read_abstract?: ReadAbstract
+cited?: Cited
+}
+export interface ExcludedReasons {
+[k: string]: number
+}
+/**
+ * The literature after a step. `review` holds only the papers and searches that changed;
+ * its protocol, strength and counts are always the current ones.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "ReviewUpdatedPayload".
+ */
+export interface ReviewUpdatedPayload {
+review: Review
+note?: Note
+}
+/**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "RoundRollups".
  */
 export interface RoundRollups {
-round: Round6
+round: Round8
 rollups?: Rollups1
 }
 /**
@@ -1181,7 +1507,7 @@ rollups?: Rollups1
  * via the `definition` "RoundStartedPayload".
  */
 export interface RoundStartedPayload {
-round: Round7
+round: Round9
 reason: Reason4
 task_ids: TaskIds
 }
@@ -1190,9 +1516,10 @@ task_ids: TaskIds
  * via the `definition` "Run".
  */
 export interface Run {
-id: Id20
+id: Id22
 user_id?: UserId1
 question: Question1
+research_type?: ResearchType1
 scope?: Scope
 mode: Mode
 budget?: Budget
@@ -1229,6 +1556,7 @@ termination_reason?: (TerminationReason | null)
  */
 export interface RunCreate {
 question: Question2
+research_type?: ResearchType2
 scope?: Scope
 mode?: Mode1
 budget?: Budget1
@@ -1272,19 +1600,20 @@ challenges?: Challenges
 stop?: (StopDecision | null)
 report_version?: ReportVersion
 last_event_id?: LastEventId
+review?: (Review | null)
 }
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "Task".
  */
 export interface Task {
-id: Id21
-run_id: RunId12
-slot_id: SlotId4
+id: Id23
+run_id: RunId14
+slot_id: SlotId5
 query_text: QueryText
 alt_query?: AltQuery
 kind?: TaskKind
-round?: Round8
+round?: Round10
 status?: Status1
 }
 /**
@@ -1318,7 +1647,7 @@ stop?: (StopDecision | null)
  * via the `definition` "SourceFailedPayload".
  */
 export interface SourceFailedPayload {
-source_id: SourceId3
+source_id: SourceId4
 failure: FailureType
 reason: Reason5
 }
@@ -1327,7 +1656,7 @@ reason: Reason5
  * via the `definition` "SourceFetchedPayload".
  */
 export interface SourceFetchedPayload {
-source_id: SourceId4
+source_id: SourceId5
 chars: Chars
 content_hash: ContentHash1
 }
@@ -1351,7 +1680,7 @@ decision: StopDecision
  */
 export interface TaskStartedPayload {
 task_id: TaskId1
-slot_id: SlotId5
+slot_id: SlotId6
 query_text: QueryText1
 kind: TaskKind1
 reason: Reason6

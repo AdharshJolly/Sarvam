@@ -331,6 +331,11 @@ export const GLOSSARY = {
       "meaning": "Passages of a page were stored for quoting.",
       "next_step": ""
     },
+    "review.updated": {
+      "label": "Papers updated",
+      "meaning": "Papers were found, screened, checked or read.",
+      "next_step": ""
+    },
     "claim.created": {
       "label": "Statement recorded",
       "meaning": "A fact was written down with its quote.",

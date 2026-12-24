@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from contracts.models import ConflictKind, Contract, Verdict
+from contracts.models import ConflictKind, Contract, Stance, StudyDesign, Verdict
 
 
 class ClaimDraft(Contract):
@@ -126,3 +126,87 @@ class ReportDraftV2(Contract):
     decision_summary: str
     sections: list[ReportSectionDraft] = Field(default_factory=list)
     open_questions: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------- academic research (CL-41)
+
+
+class AcademicSlot(Contract):
+    id: str
+    name: str
+    description: str
+    critical: bool
+    proposition: str = ""  # a statement studies can support or contradict; "" when none fits
+    attributes: list[str] = Field(default_factory=list)
+    queries: list[str] = Field(default_factory=list)
+
+
+class AcademicDimension(Contract):
+    id: str
+    name: str
+    description: str = ""
+    critical: bool
+    slots: list[AcademicSlot] = Field(default_factory=list)
+
+
+class AcademicPlan(Contract):
+    review_question: str
+    include: list[str] = Field(default_factory=list)
+    exclude: list[str] = Field(default_factory=list)
+    fields: list[str] = Field(default_factory=list)
+    year_from: int | None = None
+    year_to: int | None = None
+    dimensions: list[AcademicDimension]
+
+
+class ScreenVerdict(Contract):
+    paper_id: str
+    relevance: int = Field(ge=0, le=3)
+    slot_ids: list[str] = Field(default_factory=list)
+    design: StudyDesign = StudyDesign.UNKNOWN
+    reason: str = ""
+
+
+class ScreenBatch(Contract):
+    papers: list[ScreenVerdict] = Field(default_factory=list)
+
+
+class CardFieldDraft(Contract):
+    value: str
+    quote: str
+    passage_id: str
+
+
+class StudyCardDraft(Contract):
+    aim: CardFieldDraft | None = None
+    sample: CardFieldDraft | None = None
+    setting: CardFieldDraft | None = None
+    method: CardFieldDraft | None = None
+    comparison: CardFieldDraft | None = None
+    outcome: CardFieldDraft | None = None
+    result: CardFieldDraft | None = None
+    uncertainty: CardFieldDraft | None = None
+    limitations: CardFieldDraft | None = None
+    funding: CardFieldDraft | None = None
+    data_source: CardFieldDraft | None = None
+
+
+class PaperClaimDraft(ClaimDraft):
+    own_result: bool = True  # False: the paper is repeating what another paper found
+    stance: Stance | None = None
+
+
+class PaperReading(Contract):
+    """Everything read from one paper in one call."""
+
+    design: StudyDesign = StudyDesign.UNKNOWN
+    card: StudyCardDraft = Field(default_factory=StudyCardDraft)
+    claims: list[PaperClaimDraft] = Field(default_factory=list)
+
+
+class PaperVerdictOut(VerdictOutV2):
+    stance: Stance | None = None
+
+
+class PaperVerdictBatch(Contract):
+    verdicts: list[PaperVerdictOut] = Field(default_factory=list)

@@ -10,6 +10,8 @@ Status column is honest: only rows marked "Implemented" are enforced by code and
 | Fabricated citation | Quote guard on every claim; citations rendered from stored IDs; report verifier | `pipeline/claims.py`, `synth/` | Planned (T06, T07, T15); schema requires `quote` + `passage_id` today |
 | Secret leakage | Keys only in environment variables; never in prompts, events or logs | `contracts/config.py` (`SecretStr`), `.gitignore`, `.env.example` | Enforced for config; tested |
 | Runaway cost/time | Hard budgets enforced in the gateway; wrap-up path | `gateway/`, `controller.py` | Implemented (T02): searches, fetches, LLM calls, cost, soft and hard wall time; 80% warning. Wrap-up path: T07 and T14 |
+| Hostile XML from an index or archive (CL-41) | No entities, no DTD, no network, no huge trees; XML is accepted only in academic runs | `gateway/scholar.py::safe_xml`, `controller.py::academic_settings` | Implemented. Tested in `test_scholar_units.py` |
+| Personal data sent to scholarly indexes (CL-41) | Requests carry the search terms only; no email address is sent, although some services invite one | `gateway/scholar.py` | Implemented. Tested in `test_scholar_units.py` |
 | Site etiquette | Identify user agent; respect robots.txt where feasible; no login-walled scraping | `SSRFPolicy.user_agent` | robots.txt: planned. User agent: implemented |
 | Overstated output | Certainty labels, state banner, labelled system inference | `synth/` | Planned (T15) |
 

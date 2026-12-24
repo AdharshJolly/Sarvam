@@ -65,6 +65,85 @@ class SourceType(StrEnum):
     UNKNOWN = "unknown"
 
 
+class ResearchType(StrEnum):
+    """What a run researches (CL-41): a market decision on the web, or the scholarly literature."""
+
+    MARKET = "market"
+    ACADEMIC = "academic"
+
+
+class StudyDesign(StrEnum):
+    """How a paper produced its result (CL-41)."""
+
+    SYSTEMATIC_REVIEW = "systematic_review"  # with or without a meta-analysis
+    RANDOMISED_TRIAL = "randomised_trial"
+    EXPERIMENT = "experiment"  # controlled, not randomised on people: lab, field, quasi
+    BENCHMARK = "benchmark"  # computational comparison on shared data
+    COHORT = "cohort"
+    CASE_CONTROL = "case_control"
+    CROSS_SECTIONAL = "cross_sectional"  # includes surveys
+    MODELLING = "modelling"  # simulation or projection
+    QUALITATIVE = "qualitative"
+    CASE_REPORT = "case_report"
+    THEORETICAL = "theoretical"
+    NARRATIVE_REVIEW = "narrative_review"
+    OPINION = "opinion"
+    UNKNOWN = "unknown"
+
+
+class PaperVersion(StrEnum):
+    PUBLISHED = "published"
+    PREPRINT = "preprint"
+    OTHER = "other"  # thesis, report, dataset, book
+
+
+class Retraction(StrEnum):
+    CLEAR = "clear"  # looked up, no notice found
+    RETRACTED = "retracted"
+    CONCERN = "concern"  # expression of concern
+    CORRECTED = "corrected"
+    UNCHECKED = "unchecked"  # no identifier to look up, or the lookup failed
+
+
+class ReadDepth(StrEnum):
+    FULL_TEXT = "full_text"
+    ABSTRACT_ONLY = "abstract_only"
+    NOT_READ = "not_read"
+
+
+class Screening(StrEnum):
+    """Where a paper stands in the selection of studies."""
+
+    FOUND = "found"  # not judged yet
+    INCLUDED = "included"
+    RELEVANT = "relevant"  # fits, but the reading budget went to better matches
+    EXCLUDED = "excluded"
+
+
+class FoundBy(StrEnum):
+    SEARCH = "search"
+    REFERENCE = "reference"  # cited by a paper already included
+    CITATION = "citation"  # cites a paper already included
+    READER = "reader"  # added by the person who asked
+
+
+class Stance(StrEnum):
+    """What a study's own result says about the statement a slot tests."""
+
+    FOR = "for"
+    AGAINST = "against"
+    NO_EFFECT = "no_effect"
+    MIXED = "mixed"
+
+
+class Strength(StrEnum):
+    HIGH = "high"
+    MODERATE = "moderate"
+    LOW = "low"
+    VERY_LOW = "very_low"
+    NONE = "none"
+
+
 class TaskKind(StrEnum):
     INITIAL = "initial"
     GAP = "gap"
@@ -174,6 +253,7 @@ class Run(Contract):
     id: str
     user_id: str | None = None
     question: str
+    research_type: ResearchType = ResearchType.MARKET
     scope: Scope = Field(default_factory=Scope)
     mode: Mode
     budget: Budget = Field(default_factory=Budget)
@@ -244,6 +324,7 @@ class Passage(Contract):
     text: str
     char_start: int
     char_end: int
+    section: str | None = None  # papers only (CL-41): the heading the passage sits under
 
 
 class Claim(Contract):
@@ -261,6 +342,9 @@ class Claim(Contract):
     passage_id: str
     quote_verified: bool = False
     status: ClaimStatus = ClaimStatus.PENDING
+    # Papers only (CL-41). A paper repeating another paper's result is not evidence of its own.
+    secondhand: bool = False
+    stance: Stance | None = None
 
 
 class EvidenceLink(Contract):
@@ -344,6 +428,134 @@ class StopDecision(Contract):
     caveats: list[str] = Field(default_factory=list)
 
 
+# ---------------------------------------------------------------- academic research (CL-41)
+
+
+class CardField(Contract):
+    """One field of a study card. Every value carries the words of the paper it comes from."""
+
+    value: str
+    quote: str
+    passage_id: str
+
+
+class StudyCard(Contract):
+    """What a paper reports about its own study. A field that is None was not found in the text."""
+
+    aim: CardField | None = None
+    sample: CardField | None = None
+    setting: CardField | None = None
+    method: CardField | None = None
+    comparison: CardField | None = None
+    outcome: CardField | None = None
+    result: CardField | None = None
+    uncertainty: CardField | None = None
+    limitations: CardField | None = None
+    funding: CardField | None = None
+    data_source: CardField | None = None
+    sample_size: int | None = None  # read by code from `sample`
+
+
+class Paper(Contract):
+    """A scholarly work the run found, with where it stands. `source_id` is set once chosen."""
+
+    id: str  # W7
+    run_id: str
+    source_id: str | None = None
+    title: str
+    authors: list[str] = Field(default_factory=list)  # "Family, Given"
+    year: int | None = None
+    venue: str | None = None
+    volume: str | None = None
+    issue: str | None = None
+    pages: str | None = None
+    doi: str | None = None
+    arxiv_id: str | None = None
+    pmid: str | None = None
+    pmcid: str | None = None
+    openalex_id: str | None = None
+    url: str
+    work_type: str = "article"
+    version: PaperVersion = PaperVersion.OTHER
+    cited_by: int | None = None
+    found_by: FoundBy = FoundBy.SEARCH
+    round: int = 0
+    slot_ids: list[str] = Field(default_factory=list)
+    screening: Screening = Screening.FOUND
+    screening_reason: str = ""
+    relevance: int | None = None  # 0 to 3, from the screener
+    design: StudyDesign = StudyDesign.UNKNOWN
+    retraction: Retraction = Retraction.UNCHECKED
+    retraction_note: str | None = None
+    read_depth: ReadDepth = ReadDepth.NOT_READ
+    text_from: str | None = None  # where the text came from, for example "Europe PMC full text"
+    card: StudyCard | None = None
+
+
+class SearchRecord(Contract):
+    """One question put to one index, so the search can be repeated by somebody else."""
+
+    id: int
+    run_id: str
+    round: int
+    provider: str
+    kind: str  # keyword | meaning | references | citations
+    query: str
+    ts: datetime
+    results: int
+    new_papers: int
+    failure: str | None = None
+
+
+class ReviewProtocol(Contract):
+    """Decided before the first search: what counts as a relevant study."""
+
+    review_question: str
+    include: list[str] = Field(default_factory=list)
+    exclude: list[str] = Field(default_factory=list)
+    fields: list[str] = Field(default_factory=list)
+    year_from: int | None = None
+    year_to: int | None = None
+    propositions: dict[str, str] = Field(default_factory=dict)  # slot id -> testable statement
+
+
+class EvidenceStrength(Contract):
+    """How far the studies behind one slot can be trusted, and why. Worked out by code."""
+
+    slot_id: str
+    strength: Strength
+    reasons: list[str] = Field(default_factory=list)
+    studies: int = 0
+    studies_for: int = 0
+    studies_against: int = 0
+    studies_no_effect: int = 0
+    studies_mixed: int = 0
+
+
+class ReviewCounts(Contract):
+    """The flow of papers through the review, in the order of a PRISMA diagram."""
+
+    found: int = 0  # records returned by every search, before merging
+    unique: int = 0
+    excluded: int = 0
+    excluded_reasons: dict[str, int] = Field(default_factory=dict)
+    relevant_not_read: int = 0
+    not_retrieved: int = 0
+    read_full_text: int = 0
+    read_abstract: int = 0
+    cited: int = 0
+
+
+class Review(Contract):
+    """Everything an academic run knows about its literature."""
+
+    protocol: ReviewProtocol | None = None
+    papers: list[Paper] = Field(default_factory=list)
+    searches: list[SearchRecord] = Field(default_factory=list)
+    strength: list[EvidenceStrength] = Field(default_factory=list)
+    counts: ReviewCounts = Field(default_factory=ReviewCounts)
+
+
 # ---------------------------------------------------------------- shared addendum (CL-02, CL-03)
 
 
@@ -366,6 +578,7 @@ class RunCreate(Contract):
     """POST /api/runs body: question, scope, mode, optional budget overrides."""
 
     question: str = Field(min_length=1, max_length=2000)
+    research_type: ResearchType = ResearchType.MARKET
     scope: Scope = Field(default_factory=Scope)
     mode: Mode = Mode.LIVE
     budget: dict[str, int | float] | None = None
@@ -461,6 +674,7 @@ class RunState(Contract):
     stop: StopDecision | None = None
     report_version: int | None = None
     last_event_id: int = 0
+    review: Review | None = None  # academic runs only (CL-41)
 
 
 class ClaimEvidence(Contract):
@@ -475,6 +689,7 @@ class ClaimEvidence(Contract):
     verdict: Verdict | None = None
     verdict_rationale: str = ""
     independence: Literal["established", "unestablished"] = "unestablished"
+    paper: Paper | None = None  # academic runs only (CL-41)
 
 
 class CitationRef(Contract):

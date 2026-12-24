@@ -58,6 +58,7 @@ from contracts.models import (
     FailureType,
     Origin,
     Phase,
+    ResearchType,
     Scope,
     Task,
     TaskKind,
@@ -134,13 +135,25 @@ def assign_origin_ids(
     return result
 
 
+def is_academic(conn: sqlite3.Connection, run_id: str) -> bool:
+    run = repo.get_run(conn, run_id)
+    return run is not None and run.research_type is ResearchType.ACADEMIC
+
+
 def update_origins(
     conn: sqlite3.Connection, em: Emitter, settings: Settings, run_id: str, *, round: int = 0
 ) -> list[Origin]:
     """Cluster, persist, and emit `origin.updated` for every origin that is new or changed."""
     previous = repo.list_origins(conn, run_id)
-    clustering = origins_mod.cluster_origins(origin_inputs(conn, run_id), settings.thresholds)
-    fresh = assign_origin_ids(run_id, previous, clustering.origins)
+    if is_academic(conn, run_id):
+        from backend.scholar.judge import study_clusters  # it reads through this package
+
+        clusters = study_clusters(conn, run_id)
+    else:
+        clusters = origins_mod.cluster_origins(
+            origin_inputs(conn, run_id), settings.thresholds
+        ).origins
+    fresh = assign_origin_ids(run_id, previous, clusters)
     before = {o.id: o for o in previous}
     repo.replace_origins(conn, run_id, fresh)
     changed = [o for o in fresh if before.get(o.id) != o]
@@ -443,7 +456,13 @@ def compute_run_coverage(
     for c in repo.list_conflicts(conn, run_id):
         if c.status is ConflictStatus.OPEN:
             open_by_slot[c.slot_id] = open_by_slot.get(c.slot_id, 0) + 1
-    cells = compute_coverage(slots, coverage_claims(conn, run_id, trusted=trusted), open_by_slot)
+    if is_academic(conn, run_id):
+        from backend.scholar.judge import cells as study_cells
+
+        cells = study_cells(conn, run_id)
+    else:
+        claims = coverage_claims(conn, run_id, trusted=trusted)
+        cells = compute_coverage(slots, claims, open_by_slot)
     rollups = rollup_dimensions(dims, slots, {c.slot_id: c.state for c in cells})
     return cells, rollups
 
@@ -571,7 +590,12 @@ async def run_analyze(
     update_origins(conn, em, settings, run_id, round=round)
     failure: GatewayError | None = None
     try:
-        await update_conflicts(gateway, conn, em, settings, run_id, round=round, explain=explain)
+        # Two studies never report the same figure, so numbers are not compared across papers
+        # (CL-41): whether studies agree is read from which way their results point.
+        if not is_academic(conn, run_id):
+            await update_conflicts(
+                gateway, conn, em, settings, run_id, round=round, explain=explain
+            )
     except GatewayError as exc:  # budget limit or provider outage: still score what is stored
         failure = exc
     result = update_coverage(

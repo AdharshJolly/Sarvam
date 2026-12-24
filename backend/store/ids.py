@@ -20,6 +20,7 @@ ID_TABLES = {
     "V": "coverage",
     "H": "challenges",
     "RP": "reports",
+    "W": "papers",
 }
 
 

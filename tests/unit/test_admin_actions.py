@@ -67,7 +67,7 @@ def world(client):
 
 def test_schema_v4_columns_and_tables(tmp_path):
     conn = init_db(tmp_path / "x.db")
-    assert SCHEMA_VERSION == 5
+    assert SCHEMA_VERSION == 6
     ucols = {c[1] for c in conn.execute("PRAGMA table_info(users)")}
     assert {"disabled", "quota_usd"} <= ucols
     assert "hidden" in {c[1] for c in conn.execute("PRAGMA table_info(runs)")}

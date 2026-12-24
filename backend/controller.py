@@ -22,6 +22,7 @@ from backend.gateway.fetch import Fetcher, HttpFetcher
 from backend.gateway.llm import llm_from_settings
 from backend.gateway.record_replay import RecordMode, RecordReplay
 from backend.gateway.replay_ids import ReplayIds
+from backend.gateway.scholar import ScholarIndex, scholar_from_settings
 from backend.gateway.search import (
     SearchProvider,
     search_extras_from_settings,
@@ -53,6 +54,11 @@ from backend.pipeline.claims import run_claims
 from backend.pipeline.discover import run_discover
 from backend.pipeline.extract import run_extract
 from backend.pipeline.plan import run_plan
+from backend.scholar import find as scholar_find
+from backend.scholar import plan as scholar_plan
+from backend.scholar import read as scholar_read
+from backend.scholar.judge import assess
+from backend.scholar.write import synthesize_review
 from backend.store import repo
 from backend.store.db import connect
 from backend.store.emit import Emitter
@@ -79,6 +85,7 @@ from contracts.models import (
     Mode,
     Passage,
     Phase,
+    ResearchType,
     Run,
     StopDecision,
     TerminationReason,
@@ -104,6 +111,7 @@ class RunnerDeps:
     fallback_search: SearchProvider | None = None
     fetcher: Fetcher | None = None
     llm: Any = None
+    scholar: ScholarIndex | None = None
     sleep: Any = None
 
 
@@ -147,6 +155,35 @@ def apply_replay_profile(settings: Settings, run: Run) -> tuple[Settings, Run]:
     return settings, run.model_copy(update={"budget": Budget(**knobs["budget"])})
 
 
+ACADEMIC_FETCH_SECONDS = 30.0  # papers are larger than web pages, and archives answer slowly
+
+
+def academic_settings(settings: Settings) -> Settings:
+    """A literature review always runs with the quality checks on, may read marked-up articles
+    (XML), and keeps its recordings apart from the market ones."""
+    ssrf = settings.ssrf.model_copy(
+        update={
+            "allowed_content_types": (
+                *settings.ssrf.allowed_content_types,
+                "application/xml",
+                "text/xml",
+            ),
+            "timeout_seconds": max(settings.ssrf.timeout_seconds, ACADEMIC_FETCH_SECONDS),
+            "max_response_bytes": max(settings.ssrf.max_response_bytes, 8 * 1024 * 1024),
+        }
+    )
+    thresholds = settings.thresholds.model_copy(
+        update={"quality_v2": True, "trusted_sources": True}
+    )
+    return settings.model_copy(
+        update={
+            "ssrf": ssrf,
+            "thresholds": thresholds,
+            "record_dir": settings.record_dir / "academic",
+        }
+    )
+
+
 def build_gateway(
     settings: Settings,
     run: Run,
@@ -171,8 +208,13 @@ def build_gateway(
             **kwargs,
         )
     llm = deps.llm or llm_from_settings(settings)
-    search = deps.search or search_from_settings(settings)
-    fallback = deps.fallback_search or search_fallback_from_settings(settings)
+    academic = run.research_type is ResearchType.ACADEMIC
+    if academic:  # the scholarly indexes need no web search account
+        kwargs["scholar"] = deps.scholar or scholar_from_settings(settings)
+        search = fallback = None
+    else:
+        search = deps.search or search_from_settings(settings)
+        fallback = deps.fallback_search or search_fallback_from_settings(settings)
     fetcher = deps.fetcher or HttpFetcher(settings.ssrf, DefaultSSRFGuard(settings.ssrf))
     return ToolGateway(
         settings=settings,
@@ -180,7 +222,7 @@ def build_gateway(
         mode=Mode.LIVE,
         search=search,
         fallback_search=fallback,
-        extra_search=search_extras_from_settings(settings),
+        extra_search=[] if academic else search_extras_from_settings(settings),
         fetcher=fetcher,
         llm=llm,
         recorder=(
@@ -330,6 +372,9 @@ async def run_research(
         run = repo.get_run(conn, run_id)
         if run is None:
             raise GatewayError(FailureType.BLOCKED, f"run {run_id} does not exist")
+        academic = run.research_type is ResearchType.ACADEMIC
+        if academic:
+            settings = academic_settings(settings)
         if run.mode is Mode.REPLAY:
             settings, run = apply_replay_profile(settings, run)
         repo.set_run_status(conn, run_id, "running")
@@ -346,13 +391,22 @@ async def run_research(
             handle.gateway = gateway
 
         # Without a plan there is nothing to wrap up: a planner failure is an unrecoverable failure.
-        await run_plan(gateway, conn, em, run_id, run.question, run.scope, run.budget)
+        if academic:
+            await scholar_plan.run_plan(gateway, conn, em, run)
+        else:
+            await run_plan(gateway, conn, em, run_id, run.question, run.scope, run.budget)
 
         analyzed: set[int] = set()
 
         async def run_stages(round: int) -> TerminationReason | None:
+            discover, acquire, claims = run_discover, run_acquire, run_claims
+            if academic:
+                discover, acquire = scholar_find.run_find, scholar_read.run_fetch
+                claims = scholar_read.run_read
+
             async def extract() -> None:
-                run_extract(conn, em, settings, run_id, round=round)
+                split = scholar_read.run_split if academic else run_extract
+                split(conn, em, settings, run_id, round=round)
 
             async def resolve() -> None:
                 if round == 0:
@@ -370,15 +424,11 @@ async def run_research(
                 )
                 wanted = evidence_wanted(done, decisive, repo.list_slots(conn, run_id))
                 # What settled a challenge must be citable in the report (CL-35).
-                if wanted and await run_claims(
-                    gateway,
-                    conn,
-                    em,
-                    settings,
-                    run_id,
-                    round=round,
-                    only=wanted,
-                    reason="Recording the facts that settled the challenges.",
+                why = {} if academic else {
+                    "reason": "Recording the facts that settled the challenges."
+                }  # fmt: skip
+                if wanted and await claims(
+                    gateway, conn, em, settings, run_id, round=round, only=wanted, **why
                 ):
                     await run_verify(gateway, conn, em, settings, run_id, round=round)
 
@@ -386,11 +436,12 @@ async def run_research(
                 analyzed.add(round)  # set first: a budget error inside still computed coverage
                 await run_analyze(gateway, conn, em, settings, run_id, round=round)
 
+            scope = () if academic else (run.scope,)
             stages = (
-                lambda: run_discover(gateway, conn, em, settings, run_id, run.scope, round=round),
-                lambda: run_acquire(gateway, conn, em, settings, run_id, round=round),
+                lambda: discover(gateway, conn, em, settings, run_id, *scope, round=round),
+                lambda: acquire(gateway, conn, em, settings, run_id, round=round),
                 extract,
-                lambda: run_claims(gateway, conn, em, settings, run_id, round=round),
+                lambda: claims(gateway, conn, em, settings, run_id, round=round),
                 lambda: run_verify(gateway, conn, em, settings, run_id, round=round),
                 resolve,
                 analyze,
@@ -412,6 +463,8 @@ async def run_research(
             v2 = settings.thresholds.quality_v2
             # v2 spends one query per follow-up task, so twice as many gaps get a second look.
             per_task = 1 if v2 else settings.thresholds.queries_per_task
+            if academic:
+                per_task = 2  # by keyword and by meaning
             capacity = (run.budget.max_searches - gateway.usage().searches) // per_task
             pages_left = run.budget.max_fetches - gateway.usage().fetches
             if capacity < 1 or (settings.thresholds.trusted_sources and pages_left < 1):
@@ -426,23 +479,31 @@ async def run_research(
                     run.scope,
                     round=round,
                     max_attacks=min(MAX_ATTACKS, max(1, capacity // 2)),
+                    strength=[s.model_dump(mode="json") for s in assess(conn, run_id)]
+                    if academic
+                    else None,
                 )
             except BudgetExceeded as exc:
                 return _budget_reason(exc)
             except GatewayError:
                 return TerminationReason.BLOCKED
-            gaps = create_gap_tasks(
-                conn,
-                run_id,
-                run.scope,
-                round=round,
-                limit=capacity - len(attacks),
-                focused=settings.thresholds.focused_queries,
-                include_red=v2,
-                trusted=settings.thresholds.trusted_sources,
-                include_thin=settings.thresholds.trusted_sources,
-                question=run.question,
-            )
+            if academic:
+                gaps = scholar_find.create_gap_tasks(
+                    conn, run_id, round=round, limit=capacity - len(attacks)
+                )
+            else:
+                gaps = create_gap_tasks(
+                    conn,
+                    run_id,
+                    run.scope,
+                    round=round,
+                    limit=capacity - len(attacks),
+                    focused=settings.thresholds.focused_queries,
+                    include_red=v2,
+                    trusted=settings.thresholds.trusted_sources,
+                    include_thin=settings.thresholds.trusted_sources,
+                    question=run.question,
+                )
             em.emit(
                 EventType.ROUND_STARTED,
                 RoundStartedPayload(
@@ -517,7 +578,10 @@ async def run_research(
             stop_state=decision.state.value,
         )
 
-        await synthesize(gateway, conn, em, settings, run, decision, round)
+        if academic:
+            await synthesize_review(gateway, conn, em, run, decision, round)
+        else:
+            await synthesize(gateway, conn, em, settings, run, decision, round)
         em.emit(
             EventType.RUN_COMPLETED,
             RunCompletedPayload(

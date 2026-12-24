@@ -30,6 +30,7 @@ from backend.gateway.llm import (
 )
 from backend.gateway.record_replay import RecordMode, RecordReplay
 from backend.gateway.replay_ids import ReplayIds
+from backend.gateway.scholar import PaperRecord, ScholarIndex
 from backend.gateway.search import SearchHit, SearchProvider
 from contracts.config import Settings
 from contracts.models import Budget, BudgetUsage, FailureType, Mode
@@ -37,6 +38,7 @@ from contracts.models import Budget, BudgetUsage, FailureType, Mode
 T = TypeVar("T")
 
 SEARCH_BACKOFF_SECONDS = (0.5, 1.0, 2.0)
+SCHOLAR_BACKOFF_SECONDS = (2.0, 6.0)
 LLM_RATE_LIMIT_RETRIES = 3
 # Waits when a 429 carries no Retry-After hint. Per-minute request limits (for example Gemini's free
 # tier) need waits of tens of seconds, so these are longer than the search backoff.
@@ -106,6 +108,7 @@ class ToolGateway:
         extra_search: list[SearchProvider] | None = None,
         fetcher: Fetcher | None = None,
         llm: Any = None,
+        scholar: ScholarIndex | None = None,
         recorder: RecordReplay | None = None,
         on_warning: Callable[[BudgetWarning], None] | None = None,
         clock: Callable[[], float] = time.monotonic,
@@ -129,6 +132,8 @@ class ToolGateway:
         self.supplement_failures: list[tuple[str, FailureType]] = []
         self._fetcher = fetcher
         self._llm = llm
+        self._scholar = scholar
+        self._lookups = 0
         self._recorder = recorder
         self._on_warning = on_warning
         self._clock = clock
@@ -345,6 +350,65 @@ class ToolGateway:
             detail = last.message or last.failure.value if last else "no provider"
             raise GatewayError(FailureType.BLOCKED, f"search unavailable: {detail}")
         return GatewayResult(hits, metrics)
+
+    # ------------------------------------------------------------ scholarly indexes (CL-41)
+
+    async def _scholar_call(
+        self,
+        provider: str,
+        op: str,
+        value: str,
+        limit: int,
+        years: tuple[int | None, int | None],
+    ) -> list[PaperRecord]:
+        async def live() -> dict[str, Any]:
+            index = self._need("scholarly index", self._scholar)
+            found = await index.call(provider, op, value, limit=limit, years=years)
+            return {"records": [asdict(r) for r in found]}
+
+        key = {"provider": provider, "op": op, "value": value, "limit": limit, "years": list(years)}
+        for wait in (*SCHOLAR_BACKOFF_SECONDS, None):
+            try:
+                raw = await self._record("scholar", key, live)
+                return [PaperRecord(**r) for r in raw["records"]]
+            except GatewayError as exc:
+                retryable = exc.failure is FailureType.RATE_LIMITED or exc.transient
+                if wait is None or not retryable or self.mode is Mode.REPLAY:
+                    raise
+                await self._sleep(max(wait, min(exc.retry_after or 0.0, 20.0)))
+        raise AssertionError("unreachable")
+
+    async def find_papers(
+        self,
+        kind: str,
+        query: str,
+        providers: tuple[str, ...],
+        *,
+        limit: int,
+        years: tuple[int | None, int | None] = (None, None),
+    ) -> list[tuple[str, list[PaperRecord] | GatewayError]]:
+        """One question put to several indexes: one search of the budget. An index that fails is
+        returned as its error, never hidden; the caller records it."""
+        self._before("max_searches", self._searches, self.budget.max_searches)
+        self._searches += 1
+
+        async def one(name: str) -> tuple[str, list[PaperRecord] | GatewayError]:
+            try:
+                return name, await self._scholar_call(name, kind, query, limit, years)
+            except GatewayError as exc:
+                return name, exc
+
+        return list(await asyncio.gather(*(one(p) for p in providers)))
+
+    async def look_up(
+        self, provider: str, op: str, value: str, *, limit: int = 1
+    ) -> list[PaperRecord]:
+        """A record by its identifier, or a paper's references and citations. Free or nearly free
+        at every index, so it has its own ceiling instead of using up searches."""
+        if self._lookups >= self.settings.thresholds.paper_lookups:
+            raise GatewayError(FailureType.RATE_LIMITED, "lookup limit of this run reached")
+        self._lookups += 1
+        return await self._scholar_call(provider, op, value, limit, (None, None))
 
     # ------------------------------------------------------------ fetch
 

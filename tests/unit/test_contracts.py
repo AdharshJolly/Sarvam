@@ -25,8 +25,8 @@ BASE_EVENT_TYPES = {
 
 
 def test_event_types_match_base_plus_phase_entered():
-    # The base API lists 22 types; CL-02 adds phase.entered (FR-22 transitions).
-    assert {t.value for t in EventType} == BASE_EVENT_TYPES | {"phase.entered"}
+    # The base API lists 22 types; CL-02 adds phase.entered (FR-22 transitions), CL-41 the papers.
+    assert {t.value for t in EventType} == BASE_EVENT_TYPES | {"phase.entered", "review.updated"}
 
 
 def test_event_envelope_validates():

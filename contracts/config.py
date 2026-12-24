@@ -72,6 +72,14 @@ class Thresholds(BaseModel):
     queries_per_task: int = 2  # FR-04, CL-05
     results_per_query: int = 6  # CL-05
     sources_per_task: int = 4  # CL-05
+    # Academic research (CL-41); market runs never read these.
+    paper_char_cap: int = 200_000  # a paper's limitations sit at its end
+    papers_per_search: int = 25  # records asked of an index per query
+    papers_per_task: int = 3  # papers read per search task
+    paper_routes: int = 3  # addresses tried for one paper's full text
+    paper_lookups: int = 160  # record lookups (retraction checks, references) per run
+    screen_batch_size: int = 15
+    paper_slots: int = 4  # evidence points one paper is read for
     max_initial_tasks: int = 10  # CL-05
 
 
@@ -118,6 +126,8 @@ class Settings(BaseModel):
     search_fallback_api_key: SecretStr = SecretStr("")
     # Extra providers queried alongside the primary, for example "openalex" for scholarly results.
     search_extra_providers: tuple[str, ...] = ()
+    # Academic research (CL-41). OpenAlex works without a key on a tenth of the free daily budget.
+    openalex_api_key: SecretStr = SecretStr("")
 
     llm_provider: str = ""
     llm_api_key: SecretStr = SecretStr("")
@@ -189,6 +199,7 @@ class Settings(BaseModel):
             search_extra_providers=tuple(
                 a.strip().lower() for a in get("SEARCH_EXTRA_PROVIDERS", "").split(",") if a.strip()
             ),
+            openalex_api_key=SecretStr(get("OPENALEX_API_KEY", "")),
             llm_provider=get("LLM_PROVIDER", ""),
             llm_api_key=SecretStr(get("LLM_API_KEY", "")),
             llm_model_fast=get("LLM_MODEL_FAST", ""),

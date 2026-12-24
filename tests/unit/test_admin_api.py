@@ -116,7 +116,7 @@ def test_regular_users_default_to_user_role(client):
 
 def test_schema_version_and_role_column(tmp_path):
     conn = init_db(tmp_path / "x.db")
-    assert SCHEMA_VERSION == 5
+    assert SCHEMA_VERSION == 6
     cols = [c[1] for c in conn.execute("PRAGMA table_info(users)").fetchall()]
     assert "role" in cols
 

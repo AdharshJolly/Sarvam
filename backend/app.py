@@ -1,7 +1,8 @@
 """Sarvam FastAPI application.
 
 Endpoints under /api: health, POST /runs, GET /runs/{id}, GET /runs/{id}/events (SSE),
-GET /runs/{id}/state, GET /runs/{id}/claims/{cid}, GET /runs/{id}/report, POST /runs/{id}/stop.
+GET /runs/{id}/state, GET /runs/{id}/claims/{cid}, GET /runs/{id}/report,
+GET /runs/{id}/files/{name} (academic runs), POST /runs/{id}/stop.
 
 A run executes as one asyncio task on its own DB connection (decision B-10). In the test env no
 work is started unless a runner is injected, so POST /runs stays a pure create (run row + event).
@@ -21,14 +22,16 @@ from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from backend import __version__, auth
 from backend.admin import actions as admin_actions
 from backend.admin.router import build_admin_router
-from backend.controller import RunHandle, run_research
+from backend.controller import REPLAY_PROFILE, RunHandle, run_research
 from backend.pipeline.claims import locate_quote
 from backend.pipeline.discover import classify, pinned_sources
+from backend.scholar.export import FILES, build_file
+from backend.scholar.plan import academic_budget
 from backend.store import repo
 from backend.store.db import ThreadLocalConnection, connect, init_db
 from backend.store.emit import Emitter
@@ -42,10 +45,12 @@ from contracts.models import (
     FailureType,
     Mode,
     ReportView,
+    ResearchType,
     Run,
     RunCreate,
     RunState,
     RunSummary,
+    SourceType,
     UserCreate,
     UserLogin,
     UserPublic,
@@ -279,6 +284,16 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
                 status_code=422,
                 detail="Pages can be added to live research only; a recorded demo replays as is",
             )
+        academic = body.research_type is ResearchType.ACADEMIC
+        if (
+            academic
+            and body.mode is Mode.REPLAY
+            and not (settings.record_dir / "academic" / REPLAY_PROFILE).is_file()
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="There is no recorded academic run to replay yet; choose live research",
+            )
         try:
             pinned = pinned_sources(body.pinned_urls)
         except ValueError as exc:
@@ -289,6 +304,8 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
             budget = Budget(**{**base_budget.model_dump(), **(body.budget or {})})
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=f"invalid budget override: {exc}") from exc
+        if academic:
+            budget = academic_budget(budget)
 
         current_user = get_current_user(request)
         if current_user is not None:
@@ -304,6 +321,7 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
             id=f"R{secrets.token_hex(4)}",
             user_id=current_user.id if current_user else None,
             question=question,
+            research_type=body.research_type,
             scope=body.scope,
             mode=body.mode,
             budget=budget,
@@ -312,8 +330,8 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
         try:
             conn.execute(
                 "INSERT INTO runs (id, user_id, question, scope_json, mode, budget_json, status,"
-                " started_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                " started_at, research_type)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run.id,
                     run.user_id,
@@ -323,6 +341,7 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
                     run.budget.model_dump_json(),
                     run.status.value,
                     run.started_at.isoformat(),
+                    run.research_type.value,
                 ),
             )
             # append_event commits: the run row and run.started become durable together.
@@ -342,6 +361,8 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
                     run.question if settings.thresholds.trusted_sources else None,
                     trusted=settings.thresholds.trusted_sources,
                 )
+                if academic:  # the person says it is a paper; its record is looked up in the run
+                    stype, tier = SourceType.SCHOLARLY, 2
                 repo.insert_source(
                     conn,
                     run.id,
@@ -390,6 +411,23 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
         if view is None:
             raise HTTPException(status_code=404, detail="no report yet")
         return view
+
+    @api.get("/runs/{run_id}/files/{name}")
+    def get_file(run_id: str, name: str, request: Request) -> Response:
+        """A file of a finished literature review: Word, Markdown, CSV, BibTeX, RIS or all."""
+        conn = request.app.state.db
+        run = require_run(conn, run_id)
+        if name not in FILES or run.research_type is not ResearchType.ACADEMIC:
+            raise HTTPException(status_code=404, detail="no such file for this run")
+        try:
+            body = build_file(conn, run, name)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="no report yet") from exc
+        return Response(
+            body,
+            media_type=FILES[name],
+            headers={"Content-Disposition": f'attachment; filename="sarvam-{run.id}-{name}"'},
+        )
 
     @api.post("/runs/{run_id}/stop", status_code=202)
     def stop_run(run_id: str, request: Request) -> RunSummary:

@@ -47,6 +47,8 @@ ROOTS: list[type] = [
     models.RunSummary,
     models.RunState,
     models.ClaimEvidence,
+    models.Paper,
+    models.Review,
     models.CitationRef,
     models.ReportView,
     models.UserCreate,

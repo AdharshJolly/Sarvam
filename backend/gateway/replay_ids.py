@@ -21,9 +21,10 @@ _QUERIES = {
     "C": "SELECT id FROM claims WHERE run_id = ?",
     "X": "SELECT id FROM conflicts WHERE run_id = ?",
     "H": "SELECT id FROM challenges WHERE run_id = ?",
+    "W": "SELECT id FROM papers WHERE run_id = ?",  # academic runs only
 }
-_ID = re.compile(r"[SPCXH]\d+")
-_ID_IN_TEXT = re.compile(r"\b[SPCXH]\d+\b")
+_ID = re.compile(r"[SPCXHW]\d+")
+_ID_IN_TEXT = re.compile(r"\b[SPCXHW]\d+\b")
 
 
 class ReplayIds:

@@ -235,6 +235,7 @@ async def run_challenge(
     *,
     round: int,
     max_attacks: int = MAX_ATTACKS,
+    strength: list[dict] | None = None,
     reason: str = "Attacking the weakest slots and claims before relying on them.",
 ) -> list[Challenge]:
     """CHALLENGE phase (state 8): ask the challenger for attacks, store each with one follow-up task
@@ -247,8 +248,11 @@ async def run_challenge(
         round=round,
     )
     payload = challenger_payload(conn, run_id, scope, question, round)
+    prompt = "challenger.v1"
+    if strength is not None:  # a literature review is attacked the way a reviewer would (CL-41)
+        prompt, payload["strength"] = "paper_challenger.v1", strength
     try:
-        res = await gateway.llm(LLMRole.CHALLENGER, "challenger.v1", ChallengeSet, payload)
+        res = await gateway.llm(LLMRole.CHALLENGER, prompt, ChallengeSet, payload)
     except GatewayError as exc:
         if exc.failure in (FailureType.STEP_FAILED, FailureType.RATE_LIMITED):
             em.emit(
@@ -362,11 +366,18 @@ async def resolve_challenges(
         by the caller, so event order never depends on which verifier call answered first."""
         nonlocal fatal
         found = [p for s in sources if s.task_id in ch.followup_task_ids
-                 for p in repo.list_passages(conn, s.id)]  # fmt: skip
+                 for p in repo.list_passages(conn, s.id)
+                 if p.section != "introduction"]  # fmt: skip
         wanted_text = f"{ch.attack} {ch.required_evidence}"
         if whole_run:
             ids = {p.id for p in found}
-            held = [p for s in sources for p in repo.list_passages(conn, s.id) if p.id not in ids]
+            held = [
+                p
+                for s in sources
+                for p in repo.list_passages(conn, s.id)
+                # A paper's introduction reports what others found (papers only have sections).
+                if p.id not in ids and p.section != "introduction"
+            ]
             chosen = rank_for_attack(found, wanted_text, PASSAGES_FOUND)
             chosen += rank_for_attack(held, wanted_text, PASSAGES_HELD)
         else:

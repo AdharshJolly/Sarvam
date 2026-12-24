@@ -19,7 +19,7 @@ from backend.gateway import BudgetExceeded, CallMetrics, GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.llm import LLMRole
 from backend.intel.place import place_of
-from backend.store import repo
+from backend.store import papers, repo
 from backend.store.emit import Emitter
 from contracts.events import (
     BudgetWarningPayload,
@@ -27,7 +27,14 @@ from contracts.events import (
     EventType,
     PhaseEnteredPayload,
 )
-from contracts.llm import VerdictBatch, VerdictBatchV2, VerdictOut, VerdictOutV2
+from contracts.llm import (
+    PaperVerdictBatch,
+    PaperVerdictOut,
+    VerdictBatch,
+    VerdictBatchV2,
+    VerdictOut,
+    VerdictOutV2,
+)
 from contracts.models import Claim, FailureType, Passage, Phase, Verdict
 
 BATCH_SIZE = 5  # batch about 5 pairs per call
@@ -138,6 +145,7 @@ async def run_verify(
     v2 = settings.thresholds.quality_v2 if hasattr(settings, "thresholds") else False
     question = place = ""
     needed: dict[str, str] = {}
+    protocol = papers.get_protocol(conn, run_id)  # academic runs only (CL-41)
     if v2 and (run := repo.get_run(conn, run_id)) is not None:
         question = run.question
         place = " ".join(place_of(run.question, run.scope).names)
@@ -150,6 +158,12 @@ async def run_verify(
         else:
             label, rationale = verdict.verdict, verdict.rationale.strip()
         repo.record_verdict(conn, pair.claim.id, label, rationale)
+        if isinstance(verdict, PaperVerdictOut):
+            # Which way a result points decides whether studies agree, so two readers must see it
+            # the same way; when they do not, the result takes no side.
+            said = pair.claim.stance
+            agreed = verdict.stance if said in (None, verdict.stance) else None
+            repo.set_claim_stance(conn, pair.claim.id, agreed)
         em.emit(
             EventType.CLAIM_VERIFIED,
             ClaimVerifiedPayload(claim_id=pair.claim.id, verdict=label, rationale=rationale),
@@ -167,7 +181,14 @@ async def run_verify(
         judged: list[tuple[Pair, VerdictOut, CallMetrics | None]] = []
         for _ in range(MAX_CALLS_PER_BATCH):
             try:
-                if v2:
+                if protocol is not None:
+                    payload = build_payload_v2(pending, question, place, needed)
+                    for row, pair in zip(payload["pairs"], pending, strict=True):
+                        row["statement"] = protocol.propositions.get(pair.claim.slot_id, "")
+                    res = await gateway.llm(
+                        LLMRole.VERIFIER, "paper_verifier.v1", PaperVerdictBatch, payload
+                    )
+                elif v2:
                     res = await gateway.llm(
                         LLMRole.VERIFIER,
                         "verifier.v2",

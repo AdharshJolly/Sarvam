@@ -1,4 +1,4 @@
--- Sarvam SQLite schema, version 5 (core data model + auth + admin role + admin controls).
+-- Sarvam SQLite schema, version 6 (core data model + auth + admin role + admin controls).
 -- Changing this file requires a change-log row (docs/decisions/README.md) and a SCHEMA_VERSION bump in db.py.
 -- Sources, passages and events are immutable once written. Claims, coverage and reports are
 -- versioned by round. IDs are short readable strings (S3, P12, C41) except events.id (integer).
@@ -35,7 +35,9 @@ CREATE TABLE IF NOT EXISTS runs (
     termination_reason TEXT,
     started_at         TEXT NOT NULL,
     ended_at           TEXT,
-    hidden             INTEGER NOT NULL DEFAULT 0
+    hidden             INTEGER NOT NULL DEFAULT 0,
+    research_type      TEXT NOT NULL DEFAULT 'market',
+    protocol_json      TEXT
 );
 
 CREATE TABLE IF NOT EXISTS dimensions (
@@ -97,7 +99,8 @@ CREATE TABLE IF NOT EXISTS passages (
     idx        INTEGER NOT NULL,
     text       TEXT NOT NULL,
     char_start INTEGER NOT NULL,
-    char_end   INTEGER NOT NULL
+    char_end   INTEGER NOT NULL,
+    section    TEXT
 );
 
 CREATE TABLE IF NOT EXISTS claims (
@@ -115,7 +118,9 @@ CREATE TABLE IF NOT EXISTS claims (
     passage_id     TEXT NOT NULL REFERENCES passages(id),
     quote_verified INTEGER NOT NULL DEFAULT 0,
     status         TEXT NOT NULL DEFAULT 'pending'
-        CHECK (status IN ('pending', 'supported', 'partial', 'contested', 'rejected'))
+        CHECK (status IN ('pending', 'supported', 'partial', 'contested', 'rejected')),
+    secondhand     INTEGER NOT NULL DEFAULT 0,
+    stance         TEXT
 );
 
 CREATE TABLE IF NOT EXISTS evidence_links (
@@ -198,6 +203,33 @@ CREATE TABLE IF NOT EXISTS events (
     payload_json TEXT NOT NULL DEFAULT '{}'
 );
 
+-- Academic research (CL-41). Every paper a search returned, read or not: a review has to say what
+-- it left out and why. `record_json` is the public Paper record without its ids.
+CREATE TABLE IF NOT EXISTS papers (
+    id          TEXT PRIMARY KEY,  -- W7
+    run_id      TEXT NOT NULL REFERENCES runs(id),
+    source_id   TEXT REFERENCES sources(id),
+    record_json TEXT NOT NULL,
+    abstract    TEXT NOT NULL DEFAULT '',
+    routes_json TEXT NOT NULL DEFAULT '[]',  -- addresses of the full text, best first
+    refs_json   TEXT NOT NULL DEFAULT '[]'   -- works it cites, as far as they are known
+);
+
+CREATE TABLE IF NOT EXISTS paper_searches (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id      TEXT NOT NULL REFERENCES runs(id),
+    round       INTEGER NOT NULL,
+    provider    TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    query       TEXT NOT NULL,
+    ts          TEXT NOT NULL,
+    results     INTEGER NOT NULL,
+    new_papers  INTEGER NOT NULL,
+    failure     TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_papers_run ON papers (run_id);
+CREATE INDEX IF NOT EXISTS idx_papers_source ON papers (source_id);
 CREATE INDEX IF NOT EXISTS idx_events_run ON events (run_id, id);
 CREATE INDEX IF NOT EXISTS idx_sources_run ON sources (run_id);
 CREATE INDEX IF NOT EXISTS idx_passages_source ON passages (source_id);

@@ -26,6 +26,8 @@ import type {
   PlanCreatedPayload,
   ReportDraftPayload,
   ReportVerifiedPayload,
+  Review,
+  ReviewUpdatedPayload,
   Run,
   RunCompletedPayload,
   RunFailedPayload,
@@ -80,6 +82,8 @@ export interface RunView {
   challenges: Record<string, Challenge>;
   stop: StopDecision | null;
   reportVersion: number | null;
+  /** The literature of an academic run; null for market research. */
+  review: Review | null;
   budgetWarnings: BudgetWarningPayload[];
   failure: RunFailedPayload | null;
   usage: BudgetUsage;
@@ -113,6 +117,7 @@ export const initialView: RunView = {
   challenges: {},
   stop: null,
   reportVersion: null,
+  review: null,
   budgetWarnings: [],
   failure: null,
   usage: {},
@@ -146,6 +151,21 @@ function pl<T>(e: Event): T {
 
 function assertNever(x: never): never {
   throw new Error(`Unhandled event type: ${String(x)}`);
+}
+
+/** An update carries only the papers and searches that changed; the rest of it is always current. */
+export function mergeReview(old: Review | null, next: Review): Review {
+  const upsert = <T extends { id: string | number }>(a: T[] = [], b: T[] = []): T[] => {
+    const all = new Map(a.map((x) => [x.id, x]));
+    for (const x of b) all.set(x.id, x);
+    return [...all.values()];
+  };
+  return {
+    ...next,
+    protocol: next.protocol ?? old?.protocol ?? null,
+    papers: upsert(old?.papers, next.papers),
+    searches: upsert(old?.searches, next.searches),
+  };
 }
 
 interface Summarised {
@@ -342,6 +362,13 @@ function applyEvent(v: RunView, e: Event): { view: RunView; note: Summarised } {
         note: { kind: "failure", failure: p.failure, text: `Run failed: ${p.message}` },
       };
     }
+    case "review.updated": {
+      const p = pl<ReviewUpdatedPayload>(e);
+      return {
+        view: { ...v, review: mergeReview(v.review, p.review) },
+        note: { kind: "source", text: p.note || "Papers updated" },
+      };
+    }
     default:
       return assertNever(t);
   }
@@ -385,6 +412,7 @@ export function reduce(view: RunView, action: RunAction): RunView {
         challenges: byId(s.challenges),
         stop: s.stop ?? null,
         reportVersion: s.report_version ?? null,
+        review: s.review ?? null,
         lastEventId: s.last_event_id ?? 0,
         nowReason: view.nowReason,
       };

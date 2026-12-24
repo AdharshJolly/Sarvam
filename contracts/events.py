@@ -27,6 +27,7 @@ from contracts.models import (
     Origin,
     Phase,
     Plan,
+    Review,
     Source,
     StopDecision,
     TaskKind,
@@ -57,6 +58,7 @@ class EventType(StrEnum):
     REPORT_DRAFT = "report.draft"
     REPORT_VERIFIED = "report.verified"
     BUDGET_WARNING = "budget.warning"
+    REVIEW_UPDATED = "review.updated"  # CL-41: papers found, screened or read; searches made
     RUN_COMPLETED = "run.completed"
     RUN_FAILED = "run.failed"
 
@@ -194,6 +196,14 @@ class RunCompletedPayload(Contract):
     termination_reason: TerminationReason | None = None
 
 
+class ReviewUpdatedPayload(Contract):
+    """The literature after a step. `review` holds only the papers and searches that changed;
+    its protocol, strength and counts are always the current ones."""
+
+    review: Review
+    note: str = ""
+
+
 class RunFailedPayload(Contract):
     failure: FailureType
     message: str
@@ -221,6 +231,7 @@ EVENT_PAYLOADS: dict[EventType, type[Contract]] = {
     EventType.REPORT_DRAFT: ReportDraftPayload,
     EventType.REPORT_VERIFIED: ReportVerifiedPayload,
     EventType.BUDGET_WARNING: BudgetWarningPayload,
+    EventType.REVIEW_UPDATED: ReviewUpdatedPayload,
     EventType.RUN_COMPLETED: RunCompletedPayload,
     EventType.RUN_FAILED: RunFailedPayload,
 }

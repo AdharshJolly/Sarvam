@@ -40,6 +40,24 @@ flowchart LR
 | Store | `backend/store/` | SQLite (WAL, no ORM) system of record; `events` is the audit log and SSE source. |
 | Contracts | `contracts/` | Pydantic models are canonical; JSON Schema and TypeScript are generated. |
 
+## Academic runs (CL-41)
+
+An academic run goes through the same states, budgets, stop policy and events. The steps inside them
+come from `backend/scholar/`:
+
+| State | Step | What code decides, whatever the model says |
+| --- | --- | --- |
+| PLAN | `plan.py` | Plan limits, allowed fields, publication years |
+| DISCOVER | `find.py`, `identify.py` | One record per paper; screening order and limits; retracted papers and wrong identifiers removed after a Crossref check |
+| ACQUIRE | `read.py`, `text.py` | Full text only if it is this paper and a whole paper, else the abstract, marked as such |
+| CLAIMS | `read.py` | Quote and number guards on every claim and study-card field; second-hand results; study design needs its own words |
+| VERIFY, CONFLICTS | `intel/verify.py`, `judge.py` | A result takes a side only when reader and verifier agree; strength of evidence by fixed rules |
+| CHALLENGE | `intel/challenge.py` | Introductions are never evidence for an attack |
+| SYNTHESIZE | `write.py`, `export.py` | Only verified, first-hand results from papers that are not retracted or under concern; references from stored records |
+
+The indexes sit behind `ToolGateway.find_papers` and `look_up` (`backend/gateway/scholar.py`), with the
+published rate limit of each service.
+
 ## Runtime lifecycle (10 states)
 
 PLAN -> DISCOVER -> ACQUIRE -> EXTRACT -> CLAIMS -> VERIFY -> ANALYZE -> CHALLENGE -> STOP POLICY -> SYNTHESIZE.

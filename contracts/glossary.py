@@ -285,6 +285,9 @@ GLOSSARY: dict[str, dict[str, GlossaryEntry]] = {
         EventType.PASSAGES_CREATED.value: _e(
             "Text saved", "Passages of a page were stored for quoting."
         ),
+        EventType.REVIEW_UPDATED.value: _e(
+            "Papers updated", "Papers were found, screened, checked or read."
+        ),
         EventType.CLAIM_CREATED.value: _e(
             "Statement recorded", "A fact was written down with its quote."
         ),

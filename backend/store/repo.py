@@ -12,6 +12,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from backend.intel.coverage import CoverageDimension, CoverageSlot, rollup_dimensions
+from backend.store import papers
 from backend.store.ids import next_id
 from contracts.config import Thresholds
 from contracts.events import EventType
@@ -39,6 +40,7 @@ from contracts.models import (
     PlanTask,
     Report,
     ReportView,
+    ResearchType,
     RoundRollups,
     Run,
     RunState,
@@ -76,6 +78,7 @@ def row_to_run(row: sqlite3.Row) -> Run:
         termination_reason=row["termination_reason"],
         started_at=datetime.fromisoformat(row["started_at"]),
         ended_at=_dt(row["ended_at"]),
+        research_type=row["research_type"],
     )
 
 
@@ -407,23 +410,37 @@ def _passage(row: sqlite3.Row) -> Passage:
         text=row["text"],
         char_start=row["char_start"],
         char_end=row["char_end"],
+        section=row["section"],
     )
 
 
 def insert_passages(
-    conn: sqlite3.Connection, source_id: str, items: list[tuple[str, int, int]]
+    conn: sqlite3.Connection,
+    source_id: str,
+    items: list[tuple[str, int, int]],
+    sections: list[str | None] | None = None,
 ) -> list[Passage]:
-    """Insert (text, char_start, char_end) rows for a source in one transaction."""
+    """Insert (text, char_start, char_end) rows for a source in one transaction. `sections` names
+    the heading each passage of a paper sits under."""
     out: list[Passage] = []
     for idx, (text, start, end) in enumerate(items):
         pid = next_id(conn, "P")
+        section = sections[idx] if sections else None
         conn.execute(
-            "INSERT INTO passages (id, source_id, idx, text, char_start, char_end)"
-            " VALUES (?,?,?,?,?,?)",
-            (pid, source_id, idx, text, start, end),
+            "INSERT INTO passages (id, source_id, idx, text, char_start, char_end, section)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (pid, source_id, idx, text, start, end, section),
         )
         out.append(
-            Passage(id=pid, source_id=source_id, idx=idx, text=text, char_start=start, char_end=end)
+            Passage(
+                id=pid,
+                source_id=source_id,
+                idx=idx,
+                text=text,
+                char_start=start,
+                char_end=end,
+                section=section,
+            )
         )
     conn.commit()
     return out
@@ -455,6 +472,8 @@ def _claim(row: sqlite3.Row) -> Claim:
         passage_id=row["passage_id"],
         quote_verified=bool(row["quote_verified"]),
         status=row["status"],
+        secondhand=bool(row["secondhand"]),
+        stance=row["stance"],
     )
 
 
@@ -473,12 +492,14 @@ def insert_claim(
     unit: str | None = None,
     period: str | None = None,
     quote_verified: bool = True,
+    secondhand: bool = False,
+    stance: str | None = None,
 ) -> Claim:
     cid = next_id(conn, "C")
     conn.execute(
         "INSERT INTO claims (id, run_id, slot_id, round, text, entity, attribute, value_num,"
-        " unit, period, quote, passage_id, quote_verified, status)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending')",
+        " unit, period, quote, passage_id, quote_verified, secondhand, stance, status)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending')",
         (
             cid,
             run_id,
@@ -493,6 +514,8 @@ def insert_claim(
             quote,
             passage_id,
             int(quote_verified),
+            int(secondhand),
+            stance,
         ),
     )
     conn.commit()
@@ -576,6 +599,11 @@ def list_unverified_claims(conn: sqlite3.Connection, run_id: str) -> list[Claim]
         (run_id,),
     )
     return [_claim(r) for r in rows]
+
+
+def set_claim_stance(conn: sqlite3.Connection, claim_id: str, stance: str | None) -> None:
+    conn.execute("UPDATE claims SET stance=? WHERE id=?", (stance, claim_id))
+    conn.commit()
 
 
 def set_claim_statuses(conn: sqlite3.Connection, statuses: dict[str, str]) -> None:
@@ -926,7 +954,13 @@ def build_run_state(conn: sqlite3.Connection, run_id: str) -> RunState | None:
     report = conn.execute("SELECT MAX(version) FROM reports WHERE run_id=?", (run_id,)).fetchone()[
         0
     ]
+    review = None
+    if run.research_type is ResearchType.ACADEMIC:
+        from backend.scholar.review import build_review  # it reads through this module
+
+        review = build_review(conn, run_id)
     return RunState(
+        review=review,
         run=run,
         phase=get_phase(conn, run_id),
         plan=get_plan(conn, run_id),
@@ -981,6 +1015,9 @@ def build_claim_evidence(
         (claim_id,),
     ).fetchone()
     established = origin is not None and origin.method != "none"
+    paper = papers.paper_of_source(conn, source.id)
+    if paper is not None:  # papers are compared by trial, data and authors, never by website
+        established = bool(paper.authors)
     return ClaimEvidence(
         claim=claim,
         passage=passage,
@@ -991,4 +1028,5 @@ def build_claim_evidence(
         verdict=Verdict(link["verdict"]) if link else None,
         verdict_rationale=link["verdict_rationale"] if link else "",
         independence="established" if established else "unestablished",
+        paper=paper,
     )

@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 
@@ -81,6 +81,11 @@ _LATER_COLUMNS = (
     ("users", "quota_usd", "quota_usd REAL"),
     ("runs", "hidden", "hidden INTEGER NOT NULL DEFAULT 0"),
     ("tasks", "alt_query", "alt_query TEXT"),
+    ("runs", "research_type", "research_type TEXT NOT NULL DEFAULT 'market'"),
+    ("runs", "protocol_json", "protocol_json TEXT"),
+    ("passages", "section", "section TEXT"),
+    ("claims", "secondhand", "secondhand INTEGER NOT NULL DEFAULT 0"),
+    ("claims", "stance", "stance TEXT"),
 )
 
 
@@ -95,7 +100,7 @@ def init_db(db_path: str | Path) -> sqlite3.Connection:
     """Open the database, apply the schema if new, and verify the schema version."""
     conn = connect(db_path)
     version = conn.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, 1, 2, 3, 4, SCHEMA_VERSION):
+    if version not in (0, 1, 2, 3, 4, 5, SCHEMA_VERSION):
         conn.close()
         raise SchemaVersionError(
             f"database schema version {version} != expected {SCHEMA_VERSION}; "

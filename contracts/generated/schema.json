@@ -67,6 +67,9 @@
     "BudgetWarningPayload": {
       "$ref": "#/$defs/BudgetWarningPayload"
     },
+    "CardField": {
+      "$ref": "#/$defs/CardField"
+    },
     "Challenge": {
       "$ref": "#/$defs/Challenge"
     },
@@ -142,11 +145,17 @@
     "EvidenceSlot": {
       "$ref": "#/$defs/EvidenceSlot"
     },
+    "EvidenceStrength": {
+      "$ref": "#/$defs/EvidenceStrength"
+    },
     "FailureType": {
       "$ref": "#/$defs/FailureType"
     },
     "FinalState": {
       "$ref": "#/$defs/FinalState"
+    },
+    "FoundBy": {
+      "$ref": "#/$defs/FoundBy"
     },
     "Mode": {
       "$ref": "#/$defs/Mode"
@@ -159,6 +168,12 @@
     },
     "OriginUpdatedPayload": {
       "$ref": "#/$defs/OriginUpdatedPayload"
+    },
+    "Paper": {
+      "$ref": "#/$defs/Paper"
+    },
+    "PaperVersion": {
+      "$ref": "#/$defs/PaperVersion"
     },
     "Passage": {
       "$ref": "#/$defs/Passage"
@@ -187,6 +202,9 @@
     "PlanTask": {
       "$ref": "#/$defs/PlanTask"
     },
+    "ReadDepth": {
+      "$ref": "#/$defs/ReadDepth"
+    },
     "Report": {
       "$ref": "#/$defs/Report"
     },
@@ -198,6 +216,24 @@
     },
     "ReportView": {
       "$ref": "#/$defs/ReportView"
+    },
+    "ResearchType": {
+      "$ref": "#/$defs/ResearchType"
+    },
+    "Retraction": {
+      "$ref": "#/$defs/Retraction"
+    },
+    "Review": {
+      "$ref": "#/$defs/Review"
+    },
+    "ReviewCounts": {
+      "$ref": "#/$defs/ReviewCounts"
+    },
+    "ReviewProtocol": {
+      "$ref": "#/$defs/ReviewProtocol"
+    },
+    "ReviewUpdatedPayload": {
+      "$ref": "#/$defs/ReviewUpdatedPayload"
     },
     "RoundRollups": {
       "$ref": "#/$defs/RoundRollups"
@@ -232,6 +268,12 @@
     "Scope": {
       "$ref": "#/$defs/Scope"
     },
+    "Screening": {
+      "$ref": "#/$defs/Screening"
+    },
+    "SearchRecord": {
+      "$ref": "#/$defs/SearchRecord"
+    },
     "Source": {
       "$ref": "#/$defs/Source"
     },
@@ -250,11 +292,23 @@
     "SourceType": {
       "$ref": "#/$defs/SourceType"
     },
+    "Stance": {
+      "$ref": "#/$defs/Stance"
+    },
     "StopDecidedPayload": {
       "$ref": "#/$defs/StopDecidedPayload"
     },
     "StopDecision": {
       "$ref": "#/$defs/StopDecision"
+    },
+    "Strength": {
+      "$ref": "#/$defs/Strength"
+    },
+    "StudyCard": {
+      "$ref": "#/$defs/StudyCard"
+    },
+    "StudyDesign": {
+      "$ref": "#/$defs/StudyDesign"
     },
     "Task": {
       "$ref": "#/$defs/Task"
@@ -1158,6 +1212,31 @@
       "title": "BudgetWarningPayload",
       "type": "object"
     },
+    "CardField": {
+      "additionalProperties": false,
+      "description": "One field of a study card. Every value carries the words of the paper it comes from.",
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "string"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "passage_id": {
+          "title": "Passage Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "quote",
+        "passage_id"
+      ],
+      "title": "CardField",
+      "type": "object"
+    },
     "Challenge": {
       "additionalProperties": false,
       "properties": {
@@ -1408,6 +1487,22 @@
         "status": {
           "$ref": "#/$defs/ClaimStatus",
           "default": "pending"
+        },
+        "secondhand": {
+          "default": false,
+          "title": "Secondhand",
+          "type": "boolean"
+        },
+        "stance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -1506,6 +1601,17 @@
           ],
           "title": "Independence",
           "type": "string"
+        },
+        "paper": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Paper"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -1954,6 +2060,7 @@
         "report.draft",
         "report.verified",
         "budget.warning",
+        "review.updated",
         "run.completed",
         "run.failed"
       ],
@@ -2050,6 +2157,57 @@
       "title": "EvidenceSlot",
       "type": "object"
     },
+    "EvidenceStrength": {
+      "additionalProperties": false,
+      "description": "How far the studies behind one slot can be trusted, and why. Worked out by code.",
+      "properties": {
+        "slot_id": {
+          "title": "Slot Id",
+          "type": "string"
+        },
+        "strength": {
+          "$ref": "#/$defs/Strength"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "studies": {
+          "default": 0,
+          "title": "Studies",
+          "type": "integer"
+        },
+        "studies_for": {
+          "default": 0,
+          "title": "Studies For",
+          "type": "integer"
+        },
+        "studies_against": {
+          "default": 0,
+          "title": "Studies Against",
+          "type": "integer"
+        },
+        "studies_no_effect": {
+          "default": 0,
+          "title": "Studies No Effect",
+          "type": "integer"
+        },
+        "studies_mixed": {
+          "default": 0,
+          "title": "Studies Mixed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slot_id",
+        "strength"
+      ],
+      "title": "EvidenceStrength",
+      "type": "object"
+    },
     "FailureType": {
       "description": "Typed failure states. No silent failures (NFR-04).",
       "enum": [
@@ -2070,6 +2228,16 @@
         "INSUFFICIENT"
       ],
       "title": "FinalState",
+      "type": "string"
+    },
+    "FoundBy": {
+      "enum": [
+        "search",
+        "reference",
+        "citation",
+        "reader"
+      ],
+      "title": "FoundBy",
       "type": "string"
     },
     "Mode": {
@@ -2139,6 +2307,289 @@
       "title": "OriginUpdatedPayload",
       "type": "object"
     },
+    "Paper": {
+      "additionalProperties": false,
+      "description": "A scholarly work the run found, with where it stands. `source_id` is set once chosen.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "source_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Id"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "authors": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Authors",
+          "type": "array"
+        },
+        "year": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Year"
+        },
+        "venue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Venue"
+        },
+        "volume": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Volume"
+        },
+        "issue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Issue"
+        },
+        "pages": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pages"
+        },
+        "doi": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Doi"
+        },
+        "arxiv_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arxiv Id"
+        },
+        "pmid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pmid"
+        },
+        "pmcid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pmcid"
+        },
+        "openalex_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Openalex Id"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "work_type": {
+          "default": "article",
+          "title": "Work Type",
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/PaperVersion",
+          "default": "other"
+        },
+        "cited_by": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cited By"
+        },
+        "found_by": {
+          "$ref": "#/$defs/FoundBy",
+          "default": "search"
+        },
+        "round": {
+          "default": 0,
+          "title": "Round",
+          "type": "integer"
+        },
+        "slot_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Slot Ids",
+          "type": "array"
+        },
+        "screening": {
+          "$ref": "#/$defs/Screening",
+          "default": "found"
+        },
+        "screening_reason": {
+          "default": "",
+          "title": "Screening Reason",
+          "type": "string"
+        },
+        "relevance": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relevance"
+        },
+        "design": {
+          "$ref": "#/$defs/StudyDesign",
+          "default": "unknown"
+        },
+        "retraction": {
+          "$ref": "#/$defs/Retraction",
+          "default": "unchecked"
+        },
+        "retraction_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retraction Note"
+        },
+        "read_depth": {
+          "$ref": "#/$defs/ReadDepth",
+          "default": "not_read"
+        },
+        "text_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text From"
+        },
+        "card": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StudyCard"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "run_id",
+        "title",
+        "url"
+      ],
+      "title": "Paper",
+      "type": "object"
+    },
+    "PaperVersion": {
+      "enum": [
+        "published",
+        "preprint",
+        "other"
+      ],
+      "title": "PaperVersion",
+      "type": "string"
+    },
     "Passage": {
       "additionalProperties": false,
       "description": "Immutable citation target.",
@@ -2166,6 +2617,18 @@
         "char_end": {
           "title": "Char End",
           "type": "integer"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
         }
       },
       "required": [
@@ -2376,6 +2839,15 @@
       "title": "PlanTask",
       "type": "object"
     },
+    "ReadDepth": {
+      "enum": [
+        "full_text",
+        "abstract_only",
+        "not_read"
+      ],
+      "title": "ReadDepth",
+      "type": "string"
+    },
     "Report": {
       "additionalProperties": false,
       "properties": {
@@ -2517,6 +2989,210 @@
       "title": "ReportView",
       "type": "object"
     },
+    "ResearchType": {
+      "description": "What a run researches (CL-41): a market decision on the web, or the scholarly literature.",
+      "enum": [
+        "market",
+        "academic"
+      ],
+      "title": "ResearchType",
+      "type": "string"
+    },
+    "Retraction": {
+      "enum": [
+        "clear",
+        "retracted",
+        "concern",
+        "corrected",
+        "unchecked"
+      ],
+      "title": "Retraction",
+      "type": "string"
+    },
+    "Review": {
+      "additionalProperties": false,
+      "description": "Everything an academic run knows about its literature.",
+      "properties": {
+        "protocol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewProtocol"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "papers": {
+          "items": {
+            "$ref": "#/$defs/Paper"
+          },
+          "title": "Papers",
+          "type": "array"
+        },
+        "searches": {
+          "items": {
+            "$ref": "#/$defs/SearchRecord"
+          },
+          "title": "Searches",
+          "type": "array"
+        },
+        "strength": {
+          "items": {
+            "$ref": "#/$defs/EvidenceStrength"
+          },
+          "title": "Strength",
+          "type": "array"
+        },
+        "counts": {
+          "$ref": "#/$defs/ReviewCounts"
+        }
+      },
+      "title": "Review",
+      "type": "object"
+    },
+    "ReviewCounts": {
+      "additionalProperties": false,
+      "description": "The flow of papers through the review, in the order of a PRISMA diagram.",
+      "properties": {
+        "found": {
+          "default": 0,
+          "title": "Found",
+          "type": "integer"
+        },
+        "unique": {
+          "default": 0,
+          "title": "Unique",
+          "type": "integer"
+        },
+        "excluded": {
+          "default": 0,
+          "title": "Excluded",
+          "type": "integer"
+        },
+        "excluded_reasons": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Excluded Reasons",
+          "type": "object"
+        },
+        "relevant_not_read": {
+          "default": 0,
+          "title": "Relevant Not Read",
+          "type": "integer"
+        },
+        "not_retrieved": {
+          "default": 0,
+          "title": "Not Retrieved",
+          "type": "integer"
+        },
+        "read_full_text": {
+          "default": 0,
+          "title": "Read Full Text",
+          "type": "integer"
+        },
+        "read_abstract": {
+          "default": 0,
+          "title": "Read Abstract",
+          "type": "integer"
+        },
+        "cited": {
+          "default": 0,
+          "title": "Cited",
+          "type": "integer"
+        }
+      },
+      "title": "ReviewCounts",
+      "type": "object"
+    },
+    "ReviewProtocol": {
+      "additionalProperties": false,
+      "description": "Decided before the first search: what counts as a relevant study.",
+      "properties": {
+        "review_question": {
+          "title": "Review Question",
+          "type": "string"
+        },
+        "include": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Include",
+          "type": "array"
+        },
+        "exclude": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Exclude",
+          "type": "array"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "year_from": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Year From"
+        },
+        "year_to": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Year To"
+        },
+        "propositions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Propositions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "review_question"
+      ],
+      "title": "ReviewProtocol",
+      "type": "object"
+    },
+    "ReviewUpdatedPayload": {
+      "additionalProperties": false,
+      "description": "The literature after a step. `review` holds only the papers and searches that changed;\nits protocol, strength and counts are always the current ones.",
+      "properties": {
+        "review": {
+          "$ref": "#/$defs/Review"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "review"
+      ],
+      "title": "ReviewUpdatedPayload",
+      "type": "object"
+    },
     "RoundRollups": {
       "additionalProperties": false,
       "properties": {
@@ -2587,6 +3263,10 @@
         "question": {
           "title": "Question",
           "type": "string"
+        },
+        "research_type": {
+          "$ref": "#/$defs/ResearchType",
+          "default": "market"
         },
         "scope": {
           "$ref": "#/$defs/Scope"
@@ -2689,6 +3369,10 @@
           "minLength": 1,
           "title": "Question",
           "type": "string"
+        },
+        "research_type": {
+          "$ref": "#/$defs/ResearchType",
+          "default": "market"
         },
         "scope": {
           "$ref": "#/$defs/Scope"
@@ -2887,6 +3571,17 @@
           "default": 0,
           "title": "Last Event Id",
           "type": "integer"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Review"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -2986,6 +3681,85 @@
         }
       },
       "title": "Scope",
+      "type": "object"
+    },
+    "Screening": {
+      "description": "Where a paper stands in the selection of studies.",
+      "enum": [
+        "found",
+        "included",
+        "relevant",
+        "excluded"
+      ],
+      "title": "Screening",
+      "type": "string"
+    },
+    "SearchRecord": {
+      "additionalProperties": false,
+      "description": "One question put to one index, so the search can be repeated by somebody else.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "results": {
+          "title": "Results",
+          "type": "integer"
+        },
+        "new_papers": {
+          "title": "New Papers",
+          "type": "integer"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure"
+        }
+      },
+      "required": [
+        "id",
+        "run_id",
+        "round",
+        "provider",
+        "kind",
+        "query",
+        "ts",
+        "results",
+        "new_papers"
+      ],
+      "title": "SearchRecord",
       "type": "object"
     },
     "Source": {
@@ -3206,6 +3980,17 @@
       "title": "SourceType",
       "type": "string"
     },
+    "Stance": {
+      "description": "What a study's own result says about the statement a slot tests.",
+      "enum": [
+        "for",
+        "against",
+        "no_effect",
+        "mixed"
+      ],
+      "title": "Stance",
+      "type": "string"
+    },
     "StopDecidedPayload": {
       "additionalProperties": false,
       "properties": {
@@ -3256,6 +4041,179 @@
       ],
       "title": "StopDecision",
       "type": "object"
+    },
+    "Strength": {
+      "enum": [
+        "high",
+        "moderate",
+        "low",
+        "very_low",
+        "none"
+      ],
+      "title": "Strength",
+      "type": "string"
+    },
+    "StudyCard": {
+      "additionalProperties": false,
+      "description": "What a paper reports about its own study. A field that is None was not found in the text.",
+      "properties": {
+        "aim": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sample": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "setting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "method": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "comparison": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "uncertainty": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "limitations": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "funding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "data_source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sample_size": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample Size"
+        }
+      },
+      "title": "StudyCard",
+      "type": "object"
+    },
+    "StudyDesign": {
+      "description": "How a paper produced its result (CL-41).",
+      "enum": [
+        "systematic_review",
+        "randomised_trial",
+        "experiment",
+        "benchmark",
+        "cohort",
+        "case_control",
+        "cross_sectional",
+        "modelling",
+        "qualitative",
+        "case_report",
+        "theoretical",
+        "narrative_review",
+        "opinion",
+        "unknown"
+      ],
+      "title": "StudyDesign",
+      "type": "string"
     },
     "Task": {
       "additionalProperties": false,
