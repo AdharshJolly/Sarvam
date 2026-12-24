@@ -21,6 +21,7 @@ export const routes = {
   claim: (id: string, cid: string) =>
     `/runs/${encodeURIComponent(id)}/claims/${encodeURIComponent(cid)}`,
   report: (id: string) => `/runs/${encodeURIComponent(id)}/report`,
+  file: (id: string, name: string) => `/runs/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`,
   stop: (id: string) => `/runs/${encodeURIComponent(id)}/stop`,
   adminOverview: () => "/admin/overview",
   adminRuns: () => "/admin/runs",

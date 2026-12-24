@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { isDisputed } from "../../lib/papers";
 import { cellsForRound, latestRound, worstCriticalSlots } from "../../state/selectors";
 import { useDigDeeper } from "../../state/useDigDeeper";
 import { useSession } from "../../state/useRunSession";
@@ -26,6 +27,7 @@ export function VerdictPanel({ onOpenSlot, onOpenConflicts }: { onOpenSlot: (slo
       onOpenConflicts={onOpenConflicts}
       onDigDeeper={digDeeper}
       counts={counts}
+      disputedPoints={view.run?.research_type === "academic" ? (view.review?.strength ?? []).filter(isDisputed).length : undefined}
     />
   );
 }

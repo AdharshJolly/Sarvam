@@ -88,6 +88,7 @@ export function StopCard({
   onOpenConflicts,
   onDigDeeper,
   counts,
+  disputedPoints,
 }: {
   runId: string;
   stop: StopDecision;
@@ -97,6 +98,8 @@ export function StopCard({
   onOpenConflicts: () => void;
   onDigDeeper?: (gap: StopGap) => void;
   counts?: { GREEN: number; AMBER: number; RED: number };
+  /** Literature reviews: key points where studies point different ways. */
+  disputedPoints?: number;
 }) {
   const stored = stop.critical_slots as Record<string, number> | undefined;
   const count = (s: "GREEN" | "AMBER" | "RED") => counts?.[s] ?? stored?.[s] ?? stored?.[s.toLowerCase()] ?? 0;
@@ -137,7 +140,15 @@ export function StopCard({
             );
           })}
         </ul>
-        {openConflicts === 0 ? (
+        {disputedPoints !== undefined ? (
+          disputedPoints === 0 ? (
+            <p className="mt-2 text-text-muted">No key point has studies that disagree.</p>
+          ) : (
+            <button type="button" className="mt-2 text-left font-medium text-bad-fg underline" onClick={onOpenConflicts}>
+              Studies disagree on {disputedPoints} {disputedPoints === 1 ? "key point" : "key points"}
+            </button>
+          )
+        ) : openConflicts === 0 ? (
           <p className="mt-2 text-text-muted">No unexplained disagreements between sources.</p>
         ) : (
           <button type="button" className="mt-2 text-left font-medium text-bad-fg underline" onClick={onOpenConflicts}>

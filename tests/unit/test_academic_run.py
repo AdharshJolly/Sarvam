@@ -206,7 +206,8 @@ def test_word_file_is_well_formed_and_cites_by_author(run):
 
 def test_markdown_file_names_studies(run):
     text = run.file("review.md").content.decode()
-    assert "(Alvarez et al. 2016)" in text and not re.search(r"\[C\d+\]|\{\{", text)
+    assert "(Alvarez et al. 2016)" in text and not re.search(r"\[C\d+\]|\{\{|\(s\)", text)
+    assert "- For: Dahl et al. 2020." in text.splitlines()
 
 
 def test_evidence_table_has_a_quote_for_every_value(run):

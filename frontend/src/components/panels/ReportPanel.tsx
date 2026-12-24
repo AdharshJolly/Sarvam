@@ -1,12 +1,14 @@
 import type { ReportView } from "@contracts/types";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { runApi } from "../../api";
-import { ApiError } from "../../api/client";
+import { ApiError, downloadFile } from "../../api/client";
+import { routes } from "../../api/url";
 import { onAnchorClick } from "../../lib/anchor";
 import { formatDateTime, formatRunCost } from "../../lib/format";
 import { collectCitationIds, parseReport, readableMarkdown, unresolvedCitations } from "../../lib/reportMarkdown";
 import type { ReportNode } from "../../lib/reportMarkdown";
 import { layoutReport, screenMarkdown } from "../../lib/reportSections";
+import { REVIEW_FILES, shortName } from "../../lib/papers";
 import { buildHash } from "../../lib/route";
 import { termTitle } from "../../lib/terms";
 import { useEvidence } from "../../state/EvidenceContext";
@@ -116,8 +118,19 @@ export function ReportPanel({
 
   useOpenForPrint();
 
+  const academic = view.run?.research_type === "academic";
+  const paperOf = useMemo(() => new Map((view.review?.papers ?? []).map((p) => [p.source_id, shortName(p)])), [view.review]);
+  const [fileError, setFileError] = useState("");
+  const downloadReviewFile = (name: string) => {
+    if (!report) return;
+    setFileError("");
+    downloadFile(routes.file(report.run_id, name), `sarvam-${report.run_id}-${name}`).catch((e: unknown) =>
+      setFileError(`${name} could not be downloaded: ${errorText(e)}`),
+    );
+  };
   const sourceOf = (claimId: string) => {
     const cited = report?.citations?.find((c) => c.claim_id === claimId);
+    if (cited && paperOf.has(cited.source_id)) return paperOf.get(cited.source_id) ?? null;
     return cited ? (view.sources[cited.source_id]?.domain ?? null) : null;
   };
   const preview = (claimId: string) => {
@@ -153,7 +166,7 @@ export function ReportPanel({
         [termTitle("origin", 2), Object.keys(view.origins).length], // no list exists
         ["Verified statements", link("evidence", Object.keys(view.claims).length)],
         ["Statements rejected: quote not found", link("evidence", view.rejectedClaims.length)],
-        ["Disagreements, open of total", link("conflicts", `${openConflictCount(view)} of ${Object.keys(view.conflicts).length}`)],
+        ...(academic ? [] : ([["Disagreements, open of total", link("conflicts", `${openConflictCount(view)} of ${Object.keys(view.conflicts).length}`)]] as [string, ReactNode][])),
         ["Challenges", link("challenge", Object.keys(view.challenges).length)],
         ["Cost", formatRunCost(view.usage)],
         ["AI calls and tokens", `${view.usage.llm_calls ?? 0} calls, ${(view.usage.tokens ?? 0).toLocaleString()} tokens`],
@@ -201,7 +214,7 @@ export function ReportPanel({
       <div className="grid gap-x-12 gap-y-12 @4xl:grid-cols-[minmax(0,1fr)_17rem] @6xl:grid-cols-[11rem_minmax(0,1fr)_18rem]">
         <div className="no-print hidden @6xl:block">
           <div className="sticky top-32 max-h-[calc(100dvh-9rem)] overflow-y-auto">
-            <ReportContents headings={headings} />
+            <ReportContents headings={headings} sources={!academic} />
           </div>
         </div>
 
@@ -234,7 +247,7 @@ export function ReportPanel({
             />
           </article>
           <div className="max-w-[78ch]">
-            <SourcesCited cited={report.citations ?? []} onOpenClaim={(id) => ev.open([id])} />
+            {academic ? null : <SourcesCited cited={report.citations ?? []} onOpenClaim={(id) => ev.open([id])} />}
             <div className="no-print">
               {dropped.length > 0 ? (
                 <details className="disclosure border-b border-border-hairline py-3">
@@ -261,10 +274,39 @@ export function ReportPanel({
               <Button size="sm" icon={<Icon name="Download" size={14} aria-hidden />} onClick={() => window.print()}>
                 Save as PDF
               </Button>
-              <Button size="sm" icon={<Icon name="FileText" size={14} aria-hidden />} onClick={download}>
-                Download Markdown
-              </Button>
+              {academic ? (
+                <Button size="sm" icon={<Icon name="Download" size={14} aria-hidden />} onClick={() => downloadReviewFile("review.zip")}>
+                  All files (ZIP)
+                </Button>
+              ) : (
+                <Button size="sm" icon={<Icon name="FileText" size={14} aria-hidden />} onClick={download}>
+                  Download Markdown
+                </Button>
+              )}
             </div>
+            {academic ? (
+              <div className="mt-5 text-sm">
+                <h3 className="font-semibold">Research files</h3>
+                <ul className="mt-1.5 flex flex-col">
+                  {REVIEW_FILES.map((f) => (
+                    <li key={f.name}>
+                      <button
+                        type="button"
+                        className="py-1 text-left underline decoration-border-strong hover:text-brand pointer-coarse:min-h-11"
+                        onClick={() => downloadReviewFile(f.name)}
+                      >
+                        {f.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {fileError ? (
+                  <p role="alert" className="mt-2 font-semibold text-bad-fg">
+                    {fileError}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </aside>
       </div>

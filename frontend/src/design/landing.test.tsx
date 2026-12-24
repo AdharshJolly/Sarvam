@@ -63,7 +63,7 @@ describe("run form", () => {
   });
 
   test("starts on the free recorded demo until the server says live research is available", () => {
-    const radios = html.match(/<input type="radio"[^>]*>/g) ?? [];
+    const radios = (html.match(/<input type="radio"[^>]*>/g) ?? []).filter((r) => r.includes(`name="mode"`));
     expect(radios).toHaveLength(2);
     expect(radios[0]).not.toContain("checked"); // LIVE
     expect(radios[1]).toContain("checked"); // REPLAY

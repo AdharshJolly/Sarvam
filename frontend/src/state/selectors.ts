@@ -3,6 +3,7 @@ import type { CellChange, SlotStats } from "../components/CoverageMatrix";
 import type { OriginGroup } from "../components/OriginGroupView";
 import type { StopGap } from "../components/StopCard";
 import { gapTextForCell } from "../lib/gap";
+import { isDisputed } from "../lib/papers";
 import type { RunView } from "./runStore";
 
 export function latestRound(v: RunView): number | null {
@@ -134,6 +135,13 @@ export function worstCriticalSlots(v: RunView): StopGap[] {
 
 export function challengesCompleted(v: RunView): number {
   return Object.values(v.challenges).filter((c) => c.outcome != null).length;
+}
+
+/** Disagreements to show on the tab: between studies in an academic run, between figures otherwise. */
+export function conflictBadge(v: RunView): string {
+  if (v.run?.research_type === "academic") return String((v.review?.strength ?? []).filter(isDisputed).length);
+  const open = openConflictCount(v);
+  return open > 0 ? `${open} open` : String(Object.keys(v.conflicts).length);
 }
 
 export function openConflictCount(v: RunView): number {

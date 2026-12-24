@@ -3,7 +3,8 @@ import { USE_MOCK } from "../../config/env";
 import { onAnchorClick } from "../../lib/anchor";
 import { buildHash, getRoutePage, parseRoute, type PageId } from "../../lib/route";
 import { EvidenceProvider, useEvidence } from "../../state/EvidenceContext";
-import { openConflictCount } from "../../state/selectors";
+import { groupOf } from "../../lib/papers";
+import { conflictBadge } from "../../state/selectors";
 import { useSession } from "../../state/useRunSession";
 import { ActivityTimeline, type DockFilter } from "../ActivityTimeline";
 import type { MeterKind } from "../BudgetMeters";
@@ -127,7 +128,7 @@ function Shell() {
 
   const counts: Partial<Record<TabId, string>> = {
     evidence: String(Object.keys(view.claims).length),
-    conflicts: openConflictCount(view) > 0 ? `${openConflictCount(view)} open` : String(Object.keys(view.conflicts).length),
+    conflicts: conflictBadge(view),
     challenge: String(Object.keys(view.challenges).length),
   };
 
@@ -194,7 +195,9 @@ function Shell() {
             <RunHeader
               run={run}
               usage={view.usage}
-              sourceCount={Object.keys(view.sources).length}
+              sourceCount={
+                view.review ? (view.review.papers ?? []).filter((p) => groupOf(p) === "read").length : Object.keys(view.sources).length
+              }
               stopping={stopping}
               onStop={() => void stop()}
               onOpenDetails={() => setSheet("details")}

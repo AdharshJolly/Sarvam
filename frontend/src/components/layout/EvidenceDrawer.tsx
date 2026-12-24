@@ -6,7 +6,9 @@ import { useEvidence } from "../../state/EvidenceContext";
 import { useClaimEvidence } from "../../state/useClaimEvidence";
 import { useSession } from "../../state/useRunSession";
 import { useMediaQuery } from "../../lib/useMediaQuery";
+import { depthText, designText, publicationLine, shortName } from "../../lib/papers";
 import { methodText } from "../OriginGroupView";
+import { PaperWarning, StudyDetails } from "../PapersList";
 import { Skeleton } from "../ui/Skeleton";
 import { StateChip } from "../ui/StateChip";
 import { verdictChip } from "../ui/chips";
@@ -40,7 +42,7 @@ function ClaimEvidenceView({ runId, claimId }: { runId: string; claimId: string 
         </button>
       </div>
     );
-  const { claim, passage, source, origin, verdict } = load.data || {};
+  const { claim, passage, source, origin, verdict, paper } = load.data || {};
   const hl = highlightRanges(passage?.text || "", load.data?.quote_start, load.data?.quote_end, claim?.quote || "");
   const unestablished = load.data?.independence === "unestablished";
   const href = source?.url ? safeHref(source.url) : undefined;
@@ -63,7 +65,9 @@ function ClaimEvidenceView({ runId, claimId }: { runId: string; claimId: string 
       </header>
 
       <section aria-label="Stored passage">
-        <h4 className="label mb-2">What the page says</h4>
+        <h4 className="label mb-2">
+          {paper ? `What the paper says${passage?.section && passage.section !== "other" ? ` (${passage.section})` : ""}` : "What the page says"}
+        </h4>
         <p className="font-display whitespace-pre-wrap rounded-lg bg-surface-2 p-4 text-base leading-relaxed">
           {hl.segments.map((s, i) =>
             s.mark ? (
@@ -82,7 +86,41 @@ function ClaimEvidenceView({ runId, claimId }: { runId: string; claimId: string 
         ) : null}
       </section>
 
-      <section aria-label="Source" className="text-sm">
+      {claim?.secondhand ? (
+        <p className="flex items-start gap-1.5 text-sm font-semibold text-warn-fg">
+          <Icon name="AlertTriangle" size={16} className="mt-0.5 shrink-0" aria-hidden />
+          This paper is repeating another study's result, so it is not used as evidence.
+        </p>
+      ) : null}
+
+      {paper ? (
+        <section aria-label="Paper" className="flex flex-col gap-2 text-sm">
+          <h4 className="label">Paper</h4>
+          {href ? (
+            <a href={href} target="_blank" rel="noopener noreferrer" className="text-base font-semibold leading-snug text-text hover:underline">
+              {paper.title}
+            </a>
+          ) : (
+            <span className="text-base font-semibold leading-snug">{paper.title}</span>
+          )}
+          <p className="text-text-muted">
+            {shortName(paper)}. {publicationLine(paper)}.
+          </p>
+          <p>
+            {designText(paper)}. {depthText(paper)}
+            {paper.text_from ? ` (${paper.text_from})` : ""}.
+          </p>
+          <PaperWarning paper={paper} />
+          <details className="disclosure">
+            <summary className="font-semibold">Study details</summary>
+            <div className="pt-1">
+              <StudyDetails card={paper.card} />
+            </div>
+          </details>
+        </section>
+      ) : null}
+
+      <section aria-label="Source" className="text-sm" hidden={!!paper}>
         <h4 className="label mb-1.5">Source</h4>
         {href ? (
           <a href={href} target="_blank" rel="noopener noreferrer" className="group block">

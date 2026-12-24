@@ -14,6 +14,7 @@ export function useDigDeeper(): ((gap: StopGap) => void) | undefined {
         question: digDeeperQuestion(run.question, gap.name, gap.reason),
         scope: run.scope ?? {},
         fromRunId: runId,
+        ...(run.research_type === "academic" ? { researchType: run.research_type } : {}),
       });
       newRun();
     },

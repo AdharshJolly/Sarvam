@@ -4,6 +4,7 @@ import { useEvidence } from "../../state/EvidenceContext";
 import { dimensionsOf, slotNameMap, slotsOf } from "../../state/selectors";
 import { useSession } from "../../state/useRunSession";
 import { ClaimList } from "../ClaimList";
+import { PapersList } from "../PapersList";
 import { PlanTree } from "../PlanTree";
 import { SourcesTable } from "../SourcesTable";
 import { Icon } from "../ui/Icon";
@@ -32,6 +33,8 @@ export function EvidenceTab({
   const names = useMemo(() => slotNameMap(view), [view.plan]);
   const all = Object.values(view.claims);
   const sources = Object.values(view.sources);
+  const review = view.run?.research_type === "academic" ? view.review : null;
+  const searched = section === "sources" && review ? "papers" : section;
   const q = query.trim().toLowerCase();
   const claims = all.filter(
     (c) => (!slotFilter || c.slot_id === slotFilter) && (!q || `${c.id} ${c.text} ${c.quote}`.toLowerCase().includes(q)),
@@ -47,19 +50,21 @@ export function EvidenceTab({
           onChange={onSection}
           options={[
             { id: "statements", label: "Statements", count: all.length },
-            { id: "sources", label: "Sources", count: sources.length },
+            review
+              ? { id: "sources", label: "Papers", count: (review.papers ?? []).length }
+              : { id: "sources", label: "Sources", count: sources.length },
             { id: "plan", label: "Search plan" },
           ]}
         />
         {section !== "plan" ? (
           <label className="relative ml-auto max-md:ml-0 max-sm:w-full">
-            <span className="sr-only">Search {section}</span>
+            <span className="sr-only">Search {searched}</span>
             <Icon name="Search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search ${section}`}
+              placeholder={`Search ${searched}`}
               className={`${FIELD} w-64 pl-9 pr-3 placeholder:text-text-muted max-sm:w-full`}
             />
           </label>
@@ -92,6 +97,8 @@ export function EvidenceTab({
           rejected={view.rejectedClaims}
           onOpenClaim={(id) => ev.open([id])}
         />
+      ) : section === "sources" && review ? (
+        <PapersList review={review} query={query} />
       ) : section === "sources" ? (
         pages.length === 0 && sources.length > 0 ? (
           <p className="text-text-muted">No source matches this search.</p>

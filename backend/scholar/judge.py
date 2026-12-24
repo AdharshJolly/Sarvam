@@ -63,9 +63,10 @@ _TRIAL_ID = re.compile(r"\b(NCT\d{8}|ISRCTN\d{8}|CTRI/\d{4}/\d{2,3}/\d{6}|ACTRN\
 
 
 def design_label(design: StudyDesign) -> str:
-    return "study of unknown design" if design is StudyDesign.UNKNOWN else design.value.replace(
-        "_", " "
-    )  # fmt: skip
+    if design is StudyDesign.UNKNOWN:
+        return "study of unknown design"
+    hyphen = design in (StudyDesign.CROSS_SECTIONAL, StudyDesign.CASE_CONTROL)
+    return design.value.replace("_", "-" if hyphen else " ")
 
 
 # ---------------------------------------------------------------- one study, several papers
@@ -236,8 +237,8 @@ def _count(n: int, word: str) -> str:
     irregular = {
         "study": "studies",
         "study of unknown design": "studies of unknown design",
-        "cross sectional": "cross-sectional studies",
-        "case control": "case-control studies",
+        "cross-sectional": "cross-sectional studies",
+        "case-control": "case-control studies",
         "cohort": "cohort studies",
         "modelling": "modelling studies",
         "qualitative": "qualitative studies",

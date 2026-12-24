@@ -97,6 +97,8 @@ export interface Health {
   db_journal_mode: string;
   /** The server has the provider keys a LIVE run needs. */
   live_available: boolean;
+  /** An academic run needs a model key but no web-search key. */
+  academic_available?: boolean;
   /** The mode a new run starts on: LIVE only when live_available. */
   default_mode: Mode;
 }
@@ -209,8 +211,8 @@ export const adminApi = {
     request<AdminAudit>(`${routes.adminAudit()}${qs({ ...q })}`),
 };
 
-/** Download a CSV through fetch so the Authorization header is sent, then hand it to the browser. */
-export async function downloadCsv(path: string, filename: string): Promise<void> {
+/** Download a file through fetch so the Authorization header is sent, then hand it to the browser. */
+export async function downloadFile(path: string, filename: string): Promise<void> {
   const token = getStoredToken();
   const res = await fetch(apiUrl(env.apiBaseUrl, path), {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -234,7 +236,7 @@ export async function downloadCsv(path: string, filename: string): Promise<void>
 
 export const adminDownloads = {
   runs: (q: { status?: string; mode?: string } = {}) =>
-    downloadCsv(`${routes.adminExportRuns()}${qs({ ...q })}`, "sarvam-runs.csv"),
+    downloadFile(`${routes.adminExportRuns()}${qs({ ...q })}`, "sarvam-runs.csv"),
   costs: (days: 7 | 30 | 90) =>
-    downloadCsv(`${routes.adminExportCosts()}${qs({ days })}`, "sarvam-costs.csv"),
+    downloadFile(`${routes.adminExportCosts()}${qs({ days })}`, "sarvam-costs.csv"),
 };

@@ -168,6 +168,8 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
             "env": settings.env,
             "db_journal_mode": journal,
             "live_available": live,
+            # Papers are searched in open indexes, so an academic run needs only the model.
+            "academic_available": bool(settings.llm_api_key.get_secret_value()),
             "default_mode": "LIVE" if live and settings.mode == "live" else "REPLAY",
         }
 

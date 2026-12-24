@@ -1,4 +1,4 @@
-import type { Scope } from "@contracts/types";
+import type { ResearchType, Scope } from "@contracts/types";
 
 /**
  * "Dig deeper" on a gap (B-38 follow-up). It does not start anything: it carries a focused question
@@ -9,6 +9,8 @@ export interface DigDeeperDraft {
   question: string;
   scope: Scope;
   fromRunId: string;
+  /** A gap in a literature review is followed up in papers again. */
+  researchType?: ResearchType;
 }
 
 const KEY = "sarvam.digDeeperDraft";
@@ -35,7 +37,7 @@ export function peekDraft(): DigDeeperDraft | null {
     if (!raw) return null;
     const d = JSON.parse(raw) as Partial<DigDeeperDraft>;
     if (typeof d.question !== "string" || typeof d.fromRunId !== "string") return null;
-    return { question: d.question, scope: d.scope ?? {}, fromRunId: d.fromRunId };
+    return { question: d.question, scope: d.scope ?? {}, fromRunId: d.fromRunId, ...(d.researchType === "academic" ? { researchType: d.researchType } : {}) };
   } catch {
     return null;
   }

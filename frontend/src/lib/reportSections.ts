@@ -7,7 +7,15 @@ import type { Inline, ReportNode } from "./reportMarkdown";
  * the ones they read, and lines the verdict panel already states are not repeated.
  */
 
-const REFERENCE = new Set(["How to read this report", "Question and scope", "Coverage matrix", "Sources index"]);
+const REFERENCE = new Set([
+  "How to read this report",
+  "Question and scope",
+  "Coverage matrix",
+  "Sources index",
+  // Literature reviews (CL-41)
+  "How this review was done",
+  "Studies read",
+]);
 
 export interface NumberedNode {
   /** Position in the full document; heading ids are built from it. */

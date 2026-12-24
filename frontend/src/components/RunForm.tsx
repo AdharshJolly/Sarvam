@@ -1,4 +1,4 @@
-import type { Mode } from "@contracts/types";
+import type { Mode, ResearchType } from "@contracts/types";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { USE_MOCK } from "../config/env";
@@ -15,6 +15,21 @@ const EXAMPLES = [
   { label: "E-scooter subscriptions in Bengaluru", q: DEMO_QUESTION },
   { label: "EV fleet market", q: "Should we enter the Indian EV fleet market in 2027?" },
   { label: "Solar rooftop pricing", q: "What do residential rooftop solar systems cost in Karnataka and is demand growing?" },
+];
+
+const PAPER_EXAMPLES = [
+  { label: "School start times", q: "Do later school start times improve sleep and grades in teenagers?" },
+  { label: "Spaced practice", q: "Does spaced practice improve long-term retention compared with massed practice?" },
+  { label: "Retrieval in language models", q: "Does retrieval augmentation reduce factual errors in large language models?" },
+];
+
+const KINDS: Array<{ kind: ResearchType; title: string; text: string }> = [
+  { kind: "market", title: "The web", text: "News, reports, official pages and company sites. For markets, prices, rules and plans." },
+  {
+    kind: "academic",
+    title: "Research papers",
+    text: "Published studies, checked for retractions. Gives a literature review with an evidence table and references.",
+  },
 ];
 
 const MODES: Array<{ mode: Mode; title: string; text: string }> = [
@@ -35,7 +50,7 @@ const LIVE_UNAVAILABLE = "Not available on this server: no search or model keys 
 /** What the server can run. The in-browser mock can always "run" LIVE. Null until known or if health fails. */
 function useServerModes(): ServerModes | null {
   const [modes, setModes] = useState<ServerModes | null>(
-    USE_MOCK ? { liveAvailable: true, defaultMode: "LIVE" } : null,
+    USE_MOCK ? { liveAvailable: true, defaultMode: "LIVE", academicAvailable: false } : null,
   );
   useEffect(() => {
     if (USE_MOCK) return;
@@ -43,7 +58,9 @@ function useServerModes(): ServerModes | null {
     api
       .health()
       .then((h) => {
-        if (active) setModes({ liveAvailable: h.live_available, defaultMode: h.default_mode });
+        if (active) {
+          setModes({ liveAvailable: h.live_available, defaultMode: h.default_mode, academicAvailable: h.academic_available ?? false });
+        }
       })
       // Health failing leaves both modes enabled with REPLAY selected; starting a run then shows the real error.
       .catch(() => undefined);
@@ -70,7 +87,10 @@ export function RunForm() {
   const pinnedError = pinnedChecked ? pinned.error : null;
   const server = useServerModes();
   const liveDisabled = server !== null && !server.liveAvailable;
-  const [mode, setMode] = useState<Mode>(() => initialMode(server, !!draft));
+  const academicDisabled = server !== null && !server.academicAvailable;
+  const [kind, setKind] = useState<ResearchType>(draft?.researchType ?? "market");
+  const academic = kind === "academic";
+  const [chosenMode, setMode] = useState<Mode>(() => initialMode(server, !!draft));
   const [modeTouched, setModeTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -95,6 +115,16 @@ export function RunForm() {
       setFieldError(null);
     }
   };
+  // No review has been recorded, so a review is always live.
+  const mode: Mode = academic ? "LIVE" : chosenMode;
+  const examples = academic ? PAPER_EXAMPLES : EXAMPLES;
+  const chooseKind = (next: ResearchType) => {
+    if (next === "academic" && academicDisabled) return;
+    setKind(next);
+    // An example of the other kind is no longer a useful starting point; the person's own words are.
+    const old = next === "academic" ? EXAMPLES : PAPER_EXAMPLES;
+    if (old.some((x) => x.q === question)) setQuestion(next === "market" && chosenMode === "REPLAY" ? DEMO_QUESTION : "");
+  };
   const replayMiss = isReplayMiss(mode, question, { geography, time_horizon: horizon, constraints });
 
   const submit = async (e?: FormEvent) => {
@@ -117,6 +147,7 @@ export function RunForm() {
       await start({
         question: question.trim(),
         mode,
+        ...(academic ? { research_type: kind } : {}),
         scope: {
           geography: geography.trim() || null,
           time_horizon: horizon.trim() || null,
@@ -164,6 +195,33 @@ export function RunForm() {
         </Banner>
       ) : null}
 
+      <fieldset>
+        <legend className="text-sm font-semibold">Where to look</legend>
+        <div className="mt-2 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+          {KINDS.map((k) => {
+            const disabled = k.kind === "academic" && academicDisabled;
+            return (
+              <label key={k.kind} className={`flex items-start gap-2.5 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                <input
+                  type="radio"
+                  name="kind"
+                  className="mt-1 h-4 w-4 shrink-0 accent-brand"
+                  checked={kind === k.kind}
+                  disabled={disabled}
+                  onChange={() => chooseKind(k.kind)}
+                />
+                <span>
+                  <span className={`block font-medium ${disabled ? "text-text-muted" : ""}`}>{k.title}</span>
+                  <span className="block text-sm leading-relaxed text-text-muted">
+                    {disabled ? "Not available on this server: no model key is configured." : k.text}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+
       <div>
         <div
           className={`rounded-xl border bg-surface transition-shadow focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20 ${
@@ -179,7 +237,11 @@ export function RunForm() {
             rows={3}
             maxLength={MAX_QUESTION}
             value={question}
-            placeholder="For example: should we enter the Indian EV fleet market in 2027?"
+            placeholder={
+              academic
+                ? "For example: does sleep loss impair memory in healthy adults?"
+                : "For example: should we enter the Indian EV fleet market in 2027?"
+            }
             onKeyDown={handleKeyDown}
             onChange={(e) => {
               setQuestion(e.target.value);
@@ -208,7 +270,7 @@ export function RunForm() {
         ) : null}
         <p className="mt-3 text-sm leading-relaxed text-text-muted">
           Try:{" "}
-          {EXAMPLES.map((x, i) => (
+          {examples.map((x, i) => (
             <span key={x.label}>
               {i > 0 ? ", " : ""}
               <button
@@ -234,7 +296,13 @@ export function RunForm() {
         </Banner>
       ) : null}
 
-      <fieldset>
+      {academic ? (
+        <p className="text-sm leading-relaxed text-text-muted">
+          A review searches OpenAlex, Europe PMC and arXiv, reads up to about 40 papers and usually takes 10 to 25 minutes. It uses model
+          credits. Papers behind a paywall are read as abstracts only.
+        </p>
+      ) : null}
+      <fieldset hidden={academic}>
         <legend className="text-sm font-semibold">Run type</legend>
         <div className="mt-2 grid gap-x-8 gap-y-3 sm:grid-cols-2">
           {MODES.map((m) => {
@@ -281,13 +349,13 @@ export function RunForm() {
           {mode === "LIVE" ? (
             <div className="flex flex-col gap-1.5">
               <label htmlFor="pinned" className="text-sm font-semibold">
-                Pages to include, up to {MAX_PINNED}
+                {academic ? "Papers" : "Pages"} to include, up to {MAX_PINNED}
               </label>
               <textarea
                 id="pinned"
                 rows={3}
                 value={pinnedText}
-                placeholder="https://example.gov.in/ev-policy.pdf"
+                placeholder={academic ? "https://doi.org/10.1000/example" : "https://example.gov.in/ev-policy.pdf"}
                 onChange={(e) => setPinnedText(e.target.value)}
                 onBlur={() => setPinnedChecked(true)}
                 aria-invalid={pinnedError ? true : undefined}
@@ -302,8 +370,10 @@ export function RunForm() {
                 </p>
               ) : (
                 <p id="pinned-help" className="text-sm text-text-muted">
-                  One web address per line. These are always read and checked against every part of the question. Sites that block automated
-                  requests still show as unavailable.
+                  One web address per line. These are always read and checked against every part of the question.{" "}
+                  {academic
+                    ? "A DOI or arXiv link works best."
+                    : "Sites that block automated requests still show as unavailable."}
                 </p>
               )}
             </div>

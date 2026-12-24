@@ -55,7 +55,14 @@ def readable(conn: sqlite3.Connection, run_id: str, markdown: str, labels: dict[
         names = dict.fromkeys(n for i in re.findall(r"C\d+", m[0]) if (n := label(i)))
         return f"({'; '.join(names)})" if names else ""
 
-    text = re.sub(r"\[C\d+\](?:\s*\[C\d+\])*", cite, markdown)
+    # These lines name the studies in words already.
+    text = re.sub(
+        r"^(- (?:For|Against|No effect): .*?)(?: \[C\d+\])+$", r"\1", markdown, flags=re.M
+    )
+    text = re.sub(
+        r"(\d*)( ?)(\w+)\(s\)", lambda m: f"{m[1]}{m[2]}{m[3]}{'' if m[1] == '1' else 's'}", text
+    )
+    text = re.sub(r"\[C\d+\](?:\s*\[C\d+\])*", cite, text)
     text = re.sub(r"\s*\{\{certainty:([^}]*)\}\}", lambda m: CERTAINTY_WORDS.get(m[1], ""), text)
     # A sentence ends after its citation: "found X. (Smith 2020)" -> "found X (Smith 2020)."
     return re.sub(r"\. (\([^()\n]*\d{4}[a-z]?[^()\n]*\)(?: \([^()\n]*\))?)(?=\n|$)", r" \1.", text)
@@ -92,21 +99,26 @@ def _docx_table(rows: list[list[str]]) -> str:
         for e in ("top", "left", "bottom", "right", "insideH", "insideV")
     )
     width = max(len(r) for r in rows)
-    grid = f'<w:gridCol w:w="{9000 // width}"/>' * width
+    # A column gets room for what is in it, between fixed limits, so short ones stay narrow.
+    need = [min(40, max([8, *(len(r[i]) for r in rows if i < len(r))])) for i in range(width)]
+    widths = [9000 * n // sum(need) for n in need]
+    grid = "".join(f'<w:gridCol w:w="{w}"/>' for w in widths)
     body = ""
     for i, row in enumerate(rows):
         head = "<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>" if i == 0 else (
             "<w:trPr><w:cantSplit/></w:trPr>"
         )  # fmt: skip
         cells = "".join(
-            f'<w:tc><w:tcPr><w:tcW w:w="{9000 // width}" w:type="dxa"/></w:tcPr>'
+            f'<w:tc><w:tcPr><w:tcW w:w="{w}" w:type="dxa"/></w:tcPr>'
             f'<w:p><w:pPr><w:pStyle w:val="TableText"/></w:pPr>'
             f"{_run(c, bold=True) if i == 0 else _runs(c)}</w:p></w:tc>"
-            for c in [*row, *[""] * (width - len(row))]
+            for w, c in zip(widths, [*row, *[""] * (width - len(row))], strict=True)
         )
         body += f"<w:tr>{head}{cells}</w:tr>"
     return (
         f'<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>{edges}</w:tblBorders>'
+        '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/>'
+        '<w:right w:w="80" w:type="dxa"/></w:tblCellMar>'
         f"</w:tblPr><w:tblGrid>{grid}</w:tblGrid>{body}</w:tbl><w:p/>"
     )
 

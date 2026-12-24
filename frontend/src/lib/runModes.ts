@@ -12,6 +12,8 @@ export const DEMO_QUESTION =
 export interface ServerModes {
   liveAvailable: boolean;
   defaultMode: Mode;
+  /** The server can run a literature review. */
+  academicAvailable?: boolean;
 }
 
 /** The mode the form starts on. Unknown server or no keys: REPLAY, so nothing costs credits by default. */

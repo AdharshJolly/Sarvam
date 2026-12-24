@@ -11,7 +11,7 @@ export interface ContentsEntry {
 const LINK = "block py-1 leading-snug hover:text-brand";
 
 /** Contents for the report: real links, but in-page jumps that leave the router's hash alone. */
-export function ReportContents({ headings }: { headings: ContentsEntry[] }) {
+export function ReportContents({ headings, sources = true }: { headings: ContentsEntry[]; sources?: boolean }) {
   return (
     <nav aria-label="Report contents" className="text-sm">
       <p className="label mb-1.5">On this page</p>
@@ -27,11 +27,13 @@ export function ReportContents({ headings }: { headings: ContentsEntry[] }) {
             </a>
           </li>
         ))}
-        <li>
-          <a href="#sources-cited" onClick={onAnchorClick("sources-cited")} className={`${LINK} text-text`}>
-            Sources cited
-          </a>
-        </li>
+        {sources ? (
+          <li>
+            <a href="#sources-cited" onClick={onAnchorClick("sources-cited")} className={`${LINK} text-text`}>
+              Sources cited
+            </a>
+          </li>
+        ) : null}
         <li>
           <a href="#method-metadata" onClick={onAnchorClick("method-metadata")} className={`${LINK} text-text`}>
             Method and run metadata

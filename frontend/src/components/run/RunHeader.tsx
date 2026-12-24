@@ -91,7 +91,9 @@ export function RunHeader({
           {formatSeconds(usage.elapsed_seconds ?? 0)}, {usage.cost_known ? formatRunCost(usage) : "cost not reported"}
         </button>
         <button type="button" className={`tabular ${LINK}`} onClick={onOpenSources}>
-          {sourceCount} {sourceCount === 1 ? "source" : "sources"}
+          {run.research_type === "academic"
+            ? `${sourceCount} ${sourceCount === 1 ? "paper" : "papers"} read`
+            : `${sourceCount} ${sourceCount === 1 ? "source" : "sources"}`}
         </button>
         <button type="button" className={LINK} onClick={onOpenActivity}>
           Activity log

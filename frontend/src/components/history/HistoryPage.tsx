@@ -163,6 +163,7 @@ export function HistoryPage() {
                           {reason ? ` (${reason.charAt(0).toLowerCase()}${reason.slice(1)})` : ""}
                         </span>
                         <span>{formatDateTime(r.started_at)}</span>
+                        {r.research_type === "academic" ? <span>Literature review</span> : null}
                         {r.mode === "REPLAY" ? <span>Replay of a recording</span> : null}
                         {r.user_id ? null : <span title="Not owned by any account; every signed-in user can open it">Shared</span>}
                         <span className="mono">{r.id}</span>
