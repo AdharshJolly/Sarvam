@@ -30,6 +30,8 @@ def test_event_types_match_base_plus_phase_entered():
         "phase.entered",
         "review.updated",
         "question.answered",
+        "papers.added",
+        "papers.read",
     }
 
 

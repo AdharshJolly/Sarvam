@@ -713,6 +713,30 @@ class ReportView(Contract):
 # ---------------------------------------------------------------- questions about finished research
 
 
+class PapersAdd(Contract):
+    """POST /api/runs/{id}/papers (CL-46): papers for a finished review to read as well. With
+    neither, the last attempt is finished if it failed half way."""
+
+    paper_ids: list[str] = Field(default_factory=list)  # found by the run, not read
+    links: list[str] = Field(default_factory=list)  # DOI, arXiv or web addresses
+
+    @field_validator("paper_ids", "links")
+    @classmethod
+    def _at_most_max_added(cls, items: list[str]) -> list[str]:
+        if len(items) > MAX_PINNED_URLS:
+            raise ValueError(f"at most {MAX_PINNED_URLS} papers can be added at a time")
+        return items
+
+
+class AddedPaper(Contract):
+    """What came of one paper a person added."""
+
+    paper_id: str | None = None
+    title: str
+    read_depth: ReadDepth = ReadDepth.NOT_READ
+    note: str = ""  # why it was not read, or not used
+
+
 class QuestionAsk(Contract):
     """POST /api/runs/{id}/questions (CL-44)."""
 
@@ -731,6 +755,7 @@ class AnswerPoint(Contract):
     url: str
     section: str | None = None
     secondhand: bool = False  # the paper repeats earlier research here; not its own result
+    run_id: str = ""  # the research it was stored by
 
 
 class UnreadPaper(Contract):
@@ -738,6 +763,7 @@ class UnreadPaper(Contract):
     label: str
     title: str
     url: str
+    run_id: str = ""
 
 
 class ResearchAnswer(Contract):
@@ -755,6 +781,7 @@ class ResearchAnswer(Contract):
     unread: list[UnreadPaper] = Field(default_factory=list)  # found by the run, never read
     passages_searched: int = 0
     cost_usd: float | None = None
+    across: int = 0  # CL-47: how many finished runs it was put to; 0 for a question about one
 
 
 class SearchHit(Contract):
@@ -768,6 +795,7 @@ class SearchHit(Contract):
     passage_id: str | None = None
     source_id: str | None = None
     note: str = ""  # a warning or state the reader needs: retracted, not read
+    run_id: str = ""
 
 
 class SearchResults(Contract):
@@ -776,6 +804,7 @@ class SearchResults(Contract):
     query: str
     terms: list[str] = Field(default_factory=list)  # word beginnings to mark in the text
     total: int = 0
+    runs: dict[str, str] = Field(default_factory=dict)  # CL-47: question of each run searched
     hits: list[SearchHit] = Field(default_factory=list)
 
 

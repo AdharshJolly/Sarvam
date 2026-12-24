@@ -80,6 +80,8 @@ data), `Tabs`, `Dialog` (centre, or a drawer from an edge; modal or docked), `Ba
 - **Literature reviews (CL-41):** same views. Evidence lists papers (read, relevant but not read, left out) with
   their study details; Conflicts shows the points where studies disagree; the drawer shows the paper; the
   research files are under the verdict.
+- **Adding papers (CL-46):** a small button above the papers list opens the form; unread papers can be chosen in the list. While they are read the earlier report stays on screen under a notice.
+- **Ask (CL-47):** the third destination in the header, the same panel as in a run, over all research.
 - **Run details**, **Activity log** and **Ask or search** are drawers opened from the line under the question.
 - **Sign in, register, gates** share `auth/AuthLayout`.
 - **Landing:** states the promise, shows a report excerpt, lets the visitor try the quote rule on a real

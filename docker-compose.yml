@@ -3,11 +3,14 @@ services:
     build: .
     image: sarvam:latest
     ports:
-      - "${SARVAM_PORT:-8000}:8000"
+      # This computer only. A reverse proxy with HTTPS goes in front (docs/deployment.md).
+      - "${SARVAM_BIND:-127.0.0.1}:${SARVAM_PORT:-8000}:8000"
     env_file:
       - path: .env
         required: false
     environment:
+      # Always the strict defaults, whatever a copied .env.example says (docs/deployment.md).
+      SARVAM_ENV: production
       # Same-origin deploy: the browser calls the API on the page's own origin.
       SARVAM_CORS_ORIGINS: ""
       SARVAM_DB_PATH: /data/sarvam.db

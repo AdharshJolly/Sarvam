@@ -12,11 +12,15 @@ Status column is honest: only rows marked "Implemented" are enforced by code and
 | Runaway cost/time | Hard budgets enforced in the gateway; wrap-up path | `gateway/`, `controller.py` | Implemented (T02): searches, fetches, LLM calls, cost, soft and hard wall time; 80% warning. Wrap-up path: T07 and T14 |
 | Hostile XML from an index or archive (CL-41) | No entities, no DTD, no network, no huge trees; XML is accepted only in academic runs | `gateway/scholar.py::safe_xml`, `controller.py::academic_settings` | Implemented. Tested in `test_scholar_units.py` |
 | Personal data sent to scholarly indexes (CL-41) | Requests carry the search terms only; no email address is sent, although some services invite one | `gateway/scholar.py` | Implemented. Tested in `test_scholar_units.py` |
+| Reading or changing another person's research (CL-45) | One owner check on every route that names a run; online, nothing without an account. Runs of a deleted account are hidden | `backend/app.py::own_run` | Implemented. `test_access.py` fails when a new run route is not covered |
+| Password guessing, mass sign-up, spending by strangers (CL-45) | Attempts limited per address and account; online, registration closed, $1 per new account and one run at a time | `backend/limits.py`, `backend/app.py` | Implemented. In memory, so for one process |
+| Hostile upload (CL-46) | Owner only; 25 MB while streaming; PDF signature; parsed in the isolated worker used for fetched PDFs; text is untrusted like a web page; the file is not kept | `backend/app.py::add_paper_file`, `pipeline/pdftext.py` | Implemented. Tested in `test_grow.py` |
+| Browser attacks on the page (CL-45) | No framing, no type sniffing, short referrer, HSTS online, session token in a header and never in an address | `backend/app.py::protect`, `frontend/src/api/sse.ts` | Implemented |
 | Site etiquette | Identify user agent; respect robots.txt where feasible; no login-walled scraping | `SSRFPolicy.user_agent` | robots.txt: planned. User agent: implemented |
 | Overstated output | Certainty labels, state banner, labelled system inference | `synth/` | Planned (T15) |
 
 Typed failures (`FailureType` in `contracts/models.py`) exist so that no failure is silent (NFR-04).
-Accounts exist (B-36): PBKDF2-SHA256 passwords, opaque bearer sessions stored as SHA-256 hashes with a 7-day expiry. `users.role` is `user` or `admin`; admins are promoted only through `SARVAM_ADMIN_EMAILS`, and every `/api/admin/*` route is gated server-side by `require_admin`, admin mutations are recorded in the append-only `admin_actions` table, and disabled accounts lose their sessions immediately (the frontend guard is only a convenience). The API is intended for local use only and CORS is limited to the dev origin.
+Accounts exist (B-36): PBKDF2-SHA256 passwords, opaque bearer sessions stored as SHA-256 hashes with a 7-day expiry. `users.role` is `user` or `admin`; admins are promoted only through `SARVAM_ADMIN_EMAILS`, and every `/api/admin/*` route is gated server-side by `require_admin`, admin mutations are recorded in the append-only `admin_actions` table, and disabled accounts lose their sessions immediately (the frontend guard is only a convenience). Online the page and the API share one origin; CORS is limited to the dev origin otherwise. Deployment: `docs/deployment.md`.
 
 ## Known residual risks
 

@@ -411,6 +411,16 @@ export const GLOSSARY = {
       "meaning": "The run ended with an error; the reason is shown.",
       "next_step": ""
     },
+    "papers.added": {
+      "label": "Papers added",
+      "meaning": "The finished review started reading papers the reader added.",
+      "next_step": ""
+    },
+    "papers.read": {
+      "label": "Added papers read",
+      "meaning": "The added papers were read, or the reason they were not is given.",
+      "next_step": ""
+    },
     "question.answered": {
       "label": "Question asked",
       "meaning": "A follow-up question was put to the finished research.",

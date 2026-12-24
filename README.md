@@ -100,6 +100,8 @@ cp .env.example .env   # add provider keys here for LIVE runs
 make docker            # same as: docker compose up --build -d
 ```
 
+The container runs with the rules for a public server: an account is needed and registration is closed. For yourself alone, add `SARVAM_REQUIRE_SIGN_IN=0` to `.env`; to put it online, follow [`docs/deployment.md`](docs/deployment.md).
+
 Open <http://localhost:8000>. Set `SARVAM_PORT` to use a different host port. Stop with `docker compose down` (add `-v` to delete the data volume).
 
 ## Configuration

@@ -137,11 +137,24 @@ def build_usage(
         " MIN(ts) AS t0, MAX(ts) AS t1 FROM events WHERE run_id=? AND type != ?",
         (run_id, EventType.QUESTION_ANSWERED.value),
     ).fetchone()
-    elapsed = 0.0
-    if agg["t0"] and agg["t1"]:
-        elapsed = (
-            datetime.fromisoformat(agg["t1"]) - datetime.fromisoformat(agg["t0"])
-        ).total_seconds()
+    # Working time only: papers can be added to a review days after it finished (CL-46).
+    elapsed, since = 0.0, agg["t0"]
+    marks = conn.execute(
+        "SELECT ts, type FROM events WHERE run_id=? AND type IN (?,?,?) ORDER BY id",
+        (
+            run_id,
+            EventType.PAPERS_ADDED.value,
+            EventType.RUN_COMPLETED.value,
+            EventType.RUN_FAILED.value,
+        ),
+    ).fetchall()
+    for ts, kind in [*((m["ts"], m["type"]) for m in marks), (agg["t1"], "end")]:
+        if kind == EventType.PAPERS_ADDED.value:
+            since = ts
+        elif since and ts:
+            span = datetime.fromisoformat(ts) - datetime.fromisoformat(since)
+            elapsed += max(0.0, span.total_seconds())
+            since = None
     # A blocked task emits task.started twice (start, then the reason); count each task once.
     tasks = conn.execute(
         "SELECT COUNT(DISTINCT json_extract(payload_json, '$.task_id')) FROM events"
@@ -419,6 +432,8 @@ def insert_passages(
     source_id: str,
     items: list[tuple[str, int, int]],
     sections: list[str | None] | None = None,
+    *,
+    first: int = 0,
 ) -> list[Passage]:
     """Insert (text, char_start, char_end) rows for a source in one transaction. `sections` names
     the heading each passage of a paper sits under."""
@@ -426,6 +441,7 @@ def insert_passages(
     for idx, (text, start, end) in enumerate(items):
         pid = next_id(conn, "P")
         section = sections[idx] if sections else None
+        idx += first
         conn.execute(
             "INSERT INTO passages (id, source_id, idx, text, char_start, char_end, section)"
             " VALUES (?,?,?,?,?,?,?)",

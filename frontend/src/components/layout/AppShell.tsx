@@ -36,6 +36,7 @@ const SignInPage = lazy(() => import("../auth/SignInPage").then((m) => ({ defaul
 const RegisterPage = lazy(() => import("../auth/RegisterPage").then((m) => ({ default: m.RegisterPage })));
 const WorkspacePage = lazy(() => import("../workspace/WorkspacePage").then((m) => ({ default: m.WorkspacePage })));
 const HistoryPage = lazy(() => import("../history/HistoryPage").then((m) => ({ default: m.HistoryPage })));
+const AskPage = lazy(() => import("../ask/AskPage").then((m) => ({ default: m.AskPage })));
 const AdminConsole = lazy(() => import("../admin-portal/AdminConsole").then((m) => ({ default: m.AdminConsole })));
 const AccountPage = lazy(() => import("../account/AccountPage").then((m) => ({ default: m.AccountPage })));
 const PrivacyPolicyPage = lazy(() => import("../legal/PrivacyPolicyPage").then((m) => ({ default: m.PrivacyPolicyPage })));
@@ -93,6 +94,7 @@ function Shell() {
     register: <RegisterPage />,
     workspace: <WorkspacePage />,
     history: <HistoryPage />,
+    ask: <AskPage />,
     console: <AdminConsole />,
     account: <AccountPage />,
     privacy: <PrivacyPolicyPage />,
@@ -248,6 +250,10 @@ function Shell() {
           <Dialog isOpen={sheet === "ask"} onClose={() => setSheet(null)} title="Ask or search this research" placement="right">
             <AskPanel
               key={runId}
+              onReading={() => {
+                setSheet(null);
+                setTab("report");
+              }}
               onOpenClaim={(id) => {
                 setSheet(null);
                 ev.open([id]);

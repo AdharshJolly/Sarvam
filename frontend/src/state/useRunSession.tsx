@@ -1,4 +1,4 @@
-import type { RunCreate } from "@contracts/types";
+import type { PapersAdd, RunCreate } from "@contracts/types";
 import {
   type ReactNode,
   createContext,
@@ -31,6 +31,9 @@ export interface Session {
   hydrating: boolean;
   start: (body: RunCreate) => Promise<void>;
   stop: () => Promise<void>;
+  /** Reads more papers for the finished review, then follows the run. Rejects with the reason. */
+  addPapers: (body: PapersAdd) => Promise<void>;
+  addPaperFile: (file: File, paperId?: string) => Promise<void>;
   reattach: () => void;
   newRun: () => void;
 }
@@ -145,14 +148,30 @@ function useRunSessionState(): Session {
   }, [runId]);
 
   const reattach = useCallback(() => setAttempt((n) => n + 1), []);
+  const addPapers = useCallback(
+    async (body: PapersAdd) => {
+      if (!runId) return;
+      await runApi.addPapers(runId, body);
+      reattach();
+    },
+    [runId, reattach],
+  );
+  const addPaperFile = useCallback(
+    async (file: File, paperId?: string) => {
+      if (!runId) return;
+      await runApi.addPaperFile(runId, file, paperId);
+      reattach();
+    },
+    [runId, reattach],
+  );
   const newRun = useCallback(() => {
     window.location.hash = "#/workspace";
     setRunId(null);
   }, []);
 
   return useMemo(
-    () => ({ view, runId, error, stopping, hydrating, start, stop, reattach, newRun }),
-    [view, runId, error, stopping, hydrating, start, stop, reattach, newRun],
+    () => ({ view, runId, error, stopping, hydrating, start, stop, addPapers, addPaperFile, reattach, newRun }),
+    [view, runId, error, stopping, hydrating, start, stop, addPapers, addPaperFile, reattach, newRun],
   );
 }
 

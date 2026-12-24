@@ -80,6 +80,7 @@ from contracts.events import (
 )
 from contracts.models import (
     Budget,
+    BudgetUsage,
     Claim,
     FailureType,
     Mode,
@@ -101,6 +102,23 @@ class RunHandle:
     task: asyncio.Task | None = None
     gateway: ToolGateway | None = None
     stop_event: asyncio.Event = field(default_factory=asyncio.Event)
+    before: BudgetUsage | None = None  # what the run had used before papers were added (CL-46)
+
+    def usage(self) -> BudgetUsage | None:
+        if self.gateway is None:
+            return self.before
+        now = self.gateway.usage()
+        if (old := self.before) is None:
+            return now
+        return BudgetUsage(
+            searches=old.searches + now.searches,
+            fetches=old.fetches + now.fetches,
+            llm_calls=old.llm_calls + now.llm_calls,
+            cost_usd=old.cost_usd + now.cost_usd,
+            elapsed_seconds=old.elapsed_seconds + now.elapsed_seconds,
+            tokens=old.tokens + now.tokens,
+            cost_known=old.cost_known and (now.cost_known or now.llm_calls == 0),
+        )
 
 
 @dataclass

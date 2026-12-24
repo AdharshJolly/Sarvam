@@ -31,6 +31,9 @@ ENV PATH="/app/.venv/bin:$PATH" \
     SARVAM_API_PORT=8000 \
     SARVAM_DB_PATH=/data/sarvam.db \
     SARVAM_ARTIFACT_DIR=/data/artifacts
+# The server needs to write only to /data, so it does not run as root.
+RUN useradd --system --uid 10001 sarvam && mkdir -p /data && chown sarvam /data
+USER sarvam
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \

@@ -1,8 +1,11 @@
 import type { Paper, Review, StudyCard } from "@contracts/types";
 import { useState } from "react";
 import { safeHref } from "../lib/format";
+import { addable } from "../lib/grow";
 import { type PaperGroup, cardRows, depthText, designText, groupOf, paperWarning, publicationLine, shortName } from "../lib/papers";
+import { AddPapers, type Adding, GrowthResult, PdfButton, useAddPapers } from "./AddPapers";
 import { Badge } from "./ui/Badge";
+import { Button } from "./ui/Button";
 import { EmptyState } from "./ui/EmptyState";
 import { Icon } from "./ui/Icon";
 import { Segmented } from "./ui/Segmented";
@@ -44,7 +47,35 @@ export function PaperWarning({ paper }: { paper: Paper }) {
   );
 }
 
-function PaperRow({ paper }: { paper: Paper }) {
+interface RowActions {
+  adding: Adding;
+  chosen: boolean;
+  onChoose: () => void;
+}
+
+/** Have an unread paper read, or give the full text of one known only by its abstract. */
+function PaperActions({ paper, actions }: { paper: Paper; actions: RowActions }) {
+  const can = addable(paper);
+  if (!actions.adding.allowed || !can) return null;
+  return (
+    <div className="mt-1">
+      {can === "file" ? (
+        <PdfButton label="Add its full text (PDF)" disabled={actions.adding.busy} onFile={(f) => void actions.adding.file(f, paper.id)} />
+      ) : (
+        <Button
+          size="sm"
+          aria-pressed={actions.chosen}
+          icon={<Icon name={actions.chosen ? "Check" : "Plus"} size={14} aria-hidden />}
+          onClick={actions.onChoose}
+        >
+          {actions.chosen ? "Chosen" : "Read this too"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function PaperRow({ paper, actions }: { paper: Paper; actions: RowActions }) {
   const group = groupOf(paper);
   const href = safeHref(paper.url);
   return (
@@ -81,6 +112,7 @@ function PaperRow({ paper }: { paper: Paper }) {
             </div>
           </details>
         ) : null}
+        <PaperActions paper={paper} actions={actions} />
       </div>
     </li>
   );
@@ -95,7 +127,10 @@ const WHY: Record<PaperGroup, string> = {
 /** Every paper an academic run found: read, relevant but not read, and left out with the reason. */
 export function PapersList({ review, query }: { review: Review; query: string }) {
   const [group, setGroup] = useState<PaperGroup>("read");
+  const adding = useAddPapers();
+  const [chosen, setChosen] = useState<string[]>([]);
   const papers = review.papers ?? [];
+  const picked = papers.filter((p) => chosen.includes(p.id) && addable(p) === "read");
   const inGroup = (g: PaperGroup) => papers.filter((p) => groupOf(p) === g);
   const q = query.trim().toLowerCase();
   const shown = inGroup(group).filter((p) => !q || `${p.title} ${(p.authors ?? []).join(" ")} ${p.venue ?? ""} ${p.doi ?? ""}`.toLowerCase().includes(q));
@@ -103,6 +138,8 @@ export function PapersList({ review, query }: { review: Review; query: string })
   const failed = searches.filter((s) => s.failure).length;
   return (
     <div className="flex flex-col gap-4">
+      <GrowthResult busy={adding.busy} onRetry={() => void adding.papers([])} />
+      <AddPapers chosen={picked} onClear={() => setChosen([])} adding={adding} />
       <div>
         <Segmented
           label="Papers"
@@ -122,7 +159,15 @@ export function PapersList({ review, query }: { review: Review; query: string })
       {shown.length > 0 ? (
         <ul className="divide-y divide-border-hairline border-y border-border-hairline">
           {shown.map((p) => (
-            <PaperRow key={p.id} paper={p} />
+            <PaperRow
+              key={p.id}
+              paper={p}
+              actions={{
+                adding,
+                chosen: chosen.includes(p.id),
+                onChoose: () => setChosen((old) => (old.includes(p.id) ? old.filter((x) => x !== p.id) : [...old, p.id])),
+              }}
+            />
           ))}
         </ul>
       ) : q && inGroup(group).length > 0 ? (

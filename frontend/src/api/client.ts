@@ -13,6 +13,7 @@ import type {
   AuthResponse,
   ClaimEvidence,
   Mode,
+  PapersAdd,
   ReportView,
   ResearchAnswer,
   Run,
@@ -101,6 +102,8 @@ export interface Health {
   live_available: boolean;
   /** An academic run needs a model key but no web-search key. */
   academic_available?: boolean;
+  /** Whether anybody may create an account on this server. */
+  registration_open?: boolean;
   /** The mode a new run starts on: LIVE only when live_available. */
   default_mode: Mode;
 }
@@ -118,6 +121,13 @@ export interface RunApi {
   listQuestions: (id: string) => Promise<ResearchAnswer[]>;
   /** Answers from the stored passages of the run. Uses model credits. */
   askQuestion: (id: string, question: string) => Promise<ResearchAnswer>;
+  /** Papers for a finished review to read as well; it is then written again. Uses model credits. */
+  addPapers: (id: string, body: PapersAdd) => Promise<RunSummary>;
+  addPaperFile: (id: string, file: File, paperId?: string) => Promise<RunSummary>;
+  /** The same questions and search over all of the person's finished research. */
+  searchAll: (q: string) => Promise<SearchResults>;
+  listAllQuestions: () => Promise<ResearchAnswer[]>;
+  askAll: (question: string) => Promise<ResearchAnswer>;
   listRuns: (page?: RunPage) => Promise<Run[]>;
 }
 
@@ -144,6 +154,16 @@ export const realApi: RunApi = {
   searchRun: (id, q) => request<SearchResults>(routes.search(id, q)),
   listQuestions: (id) => request<ResearchAnswer[]>(routes.questions(id)),
   askQuestion: (id, question) => request<ResearchAnswer>(routes.questions(id), { method: "POST", body: JSON.stringify({ question }) }),
+  addPapers: (id, body) => request<RunSummary>(routes.papers(id), { method: "POST", body: JSON.stringify(body) }),
+  addPaperFile: (id, file, paperId) =>
+    request<RunSummary>(routes.paperFile(id, { name: file.name.slice(0, 300), ...(paperId ? { paperId } : {}) }), {
+      method: "POST",
+      body: file,
+      headers: { "Content-Type": "application/pdf" },
+    }),
+  searchAll: (q) => request<SearchResults>(routes.searchAll(q)),
+  listAllQuestions: () => request<ResearchAnswer[]>(routes.questionsAll()),
+  askAll: (question) => request<ResearchAnswer>(routes.questionsAll(), { method: "POST", body: JSON.stringify({ question }) }),
   stopRun: (id) => request<RunSummary>(routes.stop(id), { method: "POST" }),
   listRuns: (page?: RunPage) => request<Run[]>(runsPath(page)),
 };

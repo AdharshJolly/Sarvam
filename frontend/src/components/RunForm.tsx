@@ -187,7 +187,14 @@ export function RunForm() {
       {draft ? (
         <Banner tone="info">
           <span>
-            Prefilled from a gap in run <span className="mono">{draft.fromRunId}</span>. Nothing has started: review the question, then press
+            {draft.fromRunId ? (
+              <>
+                Prefilled from a gap in run <span className="mono">{draft.fromRunId}</span>.
+              </>
+            ) : (
+              "Prefilled from your question."
+            )}{" "}
+            Nothing has started: review the question, then press
             Start run. A live run uses search and model credits.{" "}
             <button
               type="button"

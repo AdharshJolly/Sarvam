@@ -267,14 +267,14 @@ def test_only_the_owner_asks_and_within_the_quota(client, run):
         conn.execute("UPDATE users SET quota_usd=NULL WHERE id=?", (owner,))
         conn.commit()
         assert client.delete("/api/auth/me", headers=mine).status_code < 300
-        # The run now belongs to nobody; what its owner asked is not left behind for others.
+        # What its owner asked is not left behind for others.
         rows = conn.execute(
             "SELECT payload_json FROM events WHERE run_id=? AND type='question.answered'", (run.id,)
         ).fetchall()
         assert not any(owner in r[0] or SLEEP in r[0] for r in rows)
-        assert client.get(url).json() == []
+        assert client.get(url).status_code == 403  # nor the run itself (CL-45)
     finally:
-        conn.execute("UPDATE runs SET user_id=NULL WHERE id=?", (run.id,))
+        conn.execute("UPDATE runs SET user_id=NULL, hidden=0 WHERE id=?", (run.id,))
         conn.commit()
 
 

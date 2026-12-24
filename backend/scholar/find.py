@@ -579,35 +579,39 @@ async def run_find(
     return len(chosen)
 
 
+async def record_for_link(
+    gateway: ToolGateway, url: str, *, or_page: bool = False
+) -> PaperRecord | None:
+    """The paper behind a DOI or arXiv link, from an index. With `or_page` a link no index knows
+    still gives a record, of the page itself."""
+    named = identifier_in(url)
+    kind, value = named or ("", "")
+    places = {"doi": [("openalex", "doi"), ("crossref", "doi")], "arxiv": [("arxiv", "ids")]}
+    for provider, op in places.get(kind, []):
+        try:
+            found = await gateway.look_up(provider, op, value)
+        except GatewayError:
+            continue  # the page itself can still be read
+        if found:
+            return found[0]
+    if not or_page:
+        return None
+    return PaperRecord(
+        provider="reader",
+        title=url,
+        url=url,
+        doi=value if kind == "doi" else None,
+        arxiv_id=value if kind == "arxiv" else None,
+        routes=[url],
+    )
+
+
 async def _add_readers_papers(gateway, conn, em, run_id: str, shelf: Shelf, slots) -> None:
     """Papers the person added when asking (CL-20). They are always read, and always checked."""
     pinned = [s for s in repo.list_sources(conn, run_id) if s.task_id is None]
     for source in pinned:
-        named = identifier_in(source.url)
-        record: PaperRecord | None = None
-        if named:
-            kind, value = named
-            places = [("arxiv", "ids")]
-            if kind == "doi":
-                places = [("openalex", "doi"), ("crossref", "doi")]
-            for provider, op in places:
-                try:
-                    found = await gateway.look_up(provider, op, value)
-                except GatewayError:
-                    continue  # the page itself can still be read
-                if found:
-                    record = found[0]
-                    break
-        if record is None:
-            kind, value = named or ("", "")
-            record = PaperRecord(
-                provider="reader",
-                title=source.url,
-                url=source.url,
-                doi=value if kind == "doi" else None,
-                arxiv_id=value if kind == "arxiv" else None,
-                routes=[source.url],
-            )
+        record = await record_for_link(gateway, source.url, or_page=True)
+        assert record is not None
         shelf.add(record, found_by=FoundBy.READER, round=0, slot_id=None)
         sp = shelf.at(record)
         assert sp is not None

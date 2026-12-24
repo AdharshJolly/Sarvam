@@ -244,6 +244,21 @@ export const mockApi: RunApi = {
   async askQuestion() {
     throw new ApiError(409, "409 Conflict", "Questions need real research; this is mock data");
   },
+  async addPapers() {
+    throw new ApiError(409, "409 Conflict", "Adding papers needs real research; this is mock data");
+  },
+  async addPaperFile() {
+    throw new ApiError(409, "409 Conflict", "Adding papers needs real research; this is mock data");
+  },
+  async searchAll(q) {
+    return { query: q, terms: [], total: 0, hits: [], runs: {} };
+  },
+  async listAllQuestions() {
+    return [];
+  },
+  async askAll() {
+    throw new ApiError(409, "409 Conflict", "Questions need real research; this is mock data");
+  },
   async listRuns(page) {
     const all = Array.from(runs.values()).map((r) => baseRun(r)).reverse();
     const offset = page?.offset ?? 0;

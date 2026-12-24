@@ -53,6 +53,7 @@ def register_user(
     password: str,
     display_name: str,
     admin_emails: tuple[str, ...] = (),
+    quota_usd: float | None = None,
 ) -> tuple[UserPublic, str]:
     """Register a new user, create an active session token, and return (UserPublic, token)."""
     clean_email = email.strip().lower()
@@ -75,7 +76,7 @@ def register_user(
 
     conn.execute(
         "INSERT INTO users (id, email, display_name, password_hash, salt, created_at,"
-        " last_login_at, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        " last_login_at, role, quota_usd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             user_id,
             clean_email,
@@ -85,6 +86,7 @@ def register_user(
             now,
             now,
             "admin" if clean_email in admin_emails else "user",
+            None if clean_email in admin_emails else quota_usd,
         ),
     )
 
@@ -217,15 +219,16 @@ def update_user(
 
 
 def delete_user_account(conn: sqlite3.Connection, user_id: str) -> None:
-    """Delete the account and its sessions; past runs keep their data with user_id set to NULL.
-    The text of the person's follow-up questions goes too; what they cost stays on record."""
+    """Delete the account and its sessions. Past runs lose their owner and are hidden: they may
+    hold a paper the person uploaded, so only an administrator can still open them. The text of the
+    person's follow-up questions goes too; what they cost stays on record."""
     conn.execute(
         "UPDATE events SET payload_json = ? WHERE type = 'question.answered' AND"
         " (json_extract(payload_json, '$.asked_by') = ?"
         " OR run_id IN (SELECT id FROM runs WHERE user_id = ?))",
         ('{"question": "", "message": "account deleted"}', user_id, user_id),
     )
-    conn.execute("UPDATE runs SET user_id = NULL WHERE user_id = ?", (user_id,))
+    conn.execute("UPDATE runs SET user_id = NULL, hidden = 1 WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
     conn.commit()

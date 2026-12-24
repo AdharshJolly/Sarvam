@@ -68,6 +68,26 @@ published rate limit of each service.
 - Reference-list text and retracted papers are never sent.
 - The answer and its cost are a `question.answered` event: outside the run's own usage, counted towards the quota of the person who asked, and kept out of the public event stream.
 
+The same over all of a person's finished live research (CL-47): `GET /api/search`, `POST /api/questions`,
+`GET /api/questions`. One `Library` holds up to 60 runs. A paper several runs read has one name, a
+passage they share is offered once, and a paper one run knows to be retracted is unusable in all. Every
+point and match names its run. The answer is an event on the newest run with `across` set, and is
+listed only to the person who asked.
+
+## Adding papers to a finished review (CL-46)
+
+`backend/scholar/grow.py`. `POST /api/runs/{id}/papers` takes papers the run found but did not read, and
+links; `POST /api/runs/{id}/papers/file` takes one PDF. The run goes from `completed` back to `running`:
+
+`papers.added` -> fetch or store the text -> read, quote guard, verify -> coverage, conflicts and stop
+state again -> new report version -> `papers.read` -> `run.completed`
+
+- No search for further papers and no new challenge. Its own budget: 24 fetches, 60 LLM calls, $0.30, 7 minutes. At most 20 times per review.
+- An added paper passes the same checks: retraction, right text for the title, verbatim quotes, the judge.
+- The report is replaced only by a complete one. With a failure the earlier version stays, `papers.read` carries the typed failure, and an empty request finishes what was begun.
+- A full text for a paper known by its abstract is stored after the abstract, so existing quotes keep their place.
+- `run.completed` can therefore occur more than once. The event stream ends only at the last one.
+
 ## Runtime lifecycle (10 states)
 
 PLAN -> DISCOVER -> ACQUIRE -> EXTRACT -> CLAIMS -> VERIFY -> ANALYZE -> CHALLENGE -> STOP POLICY -> SYNTHESIZE.

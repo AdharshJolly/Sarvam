@@ -115,6 +115,10 @@ class Settings(BaseModel):
     api_prefix: str = "/api"
     cors_origins: tuple[str, ...] = ("http://localhost:5173",)
     admin_emails: tuple[str, ...] = ()  # B-36: emails promoted to role=admin at register/login
+    # CL-45. On by default when SARVAM_ENV=production, off on a person's own computer.
+    require_sign_in: bool = False  # nothing can be started or read without an account
+    registration_open: bool = True  # anybody may create an account
+    new_user_quota_usd: float | None = None  # spending limit an account starts with
 
     db_path: Path = Path("data/sarvam.db")
     artifact_dir: Path = Path("data/artifacts")
@@ -179,6 +183,11 @@ class Settings(BaseModel):
 
         d = cls()
         b = d.budget
+        online = get("ENV", d.env) == "production"
+
+        def flag(name: str, default: bool) -> bool:
+            return get(name, "1" if default else "0").strip().lower() in ("1", "true", "yes", "on")
+
         origins = get("CORS_ORIGINS", ",".join(d.cors_origins))
         return cls(
             env=get("ENV", d.env),  # type: ignore[arg-type]
@@ -189,6 +198,11 @@ class Settings(BaseModel):
             admin_emails=tuple(
                 a.strip().lower() for a in get("ADMIN_EMAILS", "").split(",") if a.strip()
             ),
+            require_sign_in=flag("REQUIRE_SIGN_IN", online),
+            registration_open=flag("REGISTRATION_OPEN", not online),
+            new_user_quota_usd=float(q)
+            if (q := get("NEW_USER_QUOTA_USD", "1.00" if online else ""))
+            else None,
             db_path=Path(get("DB_PATH", str(d.db_path))),
             artifact_dir=Path(get("ARTIFACT_DIR", str(d.artifact_dir))),
             record_dir=Path(get("RECORD_DIR", str(d.record_dir))),

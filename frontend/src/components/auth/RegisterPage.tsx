@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { api } from "../../api/client";
 import { useAuth } from "../../state/useAuth";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
@@ -15,6 +16,12 @@ export function RegisterPage() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [closed, setClosed] = useState(false);
+
+  useEffect(() => {
+    // Unknown means open: the server decides again when the form is sent.
+    api.health().then((h) => setClosed(h.registration_open === false), () => undefined);
+  }, []);
 
   useEffect(() => {
     if (user) goAfterAuth();
@@ -65,6 +72,11 @@ export function RegisterPage() {
         </>
       }
     >
+      {closed ? (
+        <div className="mb-5">
+          <Banner tone="info">New accounts are closed on this server. Ask the person who runs it for one.</Banner>
+        </div>
+      ) : null}
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
         {activeError ? <Banner tone="bad">{activeError}</Banner> : null}
         {fields.map((f) => (

@@ -380,7 +380,7 @@ function UsersPage({ tick, bump, currentUserId }: { tick: number; bump: () => vo
       <ConfirmDialog
         isOpen={!!u && a === "delete"}
         title="Delete this account?"
-        body={`${u?.email} and their sessions are removed permanently. Their runs are kept but become anonymous. This cannot be undone.`}
+        body={`${u?.email} and their sessions are removed permanently. Their runs are kept, without an owner, and only administrators can open them. This cannot be undone.`}
         confirmLabel="Delete account"
         danger
         busy={mut.busy}

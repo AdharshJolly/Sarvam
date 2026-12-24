@@ -48,6 +48,7 @@ from contracts.models import (
     CertaintyLabel,
     Claim,
     Dimension,
+    FailureType,
     Paper,
     PaperVersion,
     Phase,
@@ -127,6 +128,7 @@ def reference(paper: Paper, label: str = "") -> str:
             place += f", {paper.pages}"
         place += "."
     link = f"https://doi.org/{paper.doi}" if paper.doi else paper.url
+    link = link or "Read from a file added by the reader."
     parts = [who, f"{year}.", title, place]
     if paper.version is PaperVersion.PREPRINT:
         parts.append("Preprint.")
@@ -614,7 +616,11 @@ async def synthesize_review(
     run: Run,
     decision: StopDecision,
     round: int = 0,
+    *,
+    or_fail: bool = False,
 ) -> None:
+    """SYNTHESIZE. With `or_fail` a review the writer could not write raises instead of being
+    stored: an earlier, complete one is still there (CL-46)."""
     code = decision.termination_reason
     early = code.value if code in HARD_LIMITS else None
     em.emit(
@@ -634,6 +640,9 @@ async def synthesize_review(
     draft, dropped, metrics, degraded = await draft_review(
         gateway, conn, run, review, claims, paper, labels, note
     )
+    if degraded and or_fail:
+        why = re.sub(r"^[A-Z_]+: ", "", degraded)  # the reader gets the reason, not the code
+        raise GatewayError(FailureType.STEP_FAILED, f"the new version could not be written ({why})")
     split = {s.slot_id for s in review.strength if disputed(s.model_dump())}
     dims = repo.list_dimensions(conn, run.id)
     dim_of = {s.id: s.dimension_id for s in repo.list_slots(conn, run.id)}

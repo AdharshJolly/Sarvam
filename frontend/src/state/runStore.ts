@@ -19,6 +19,8 @@ import type {
   FailureType,
   Origin,
   OriginUpdatedPayload,
+  PapersAddedPayload,
+  PapersReadPayload,
   PassagesCreatedPayload,
   PhaseEnteredPayload,
   Phase,
@@ -84,6 +86,8 @@ export interface RunView {
   reportVersion: number | null;
   /** The literature of an academic run; null for market research. */
   review: Review | null;
+  /** What came of the papers last added to a finished review; null while they are being read. */
+  growth: PapersReadPayload | null;
   budgetWarnings: BudgetWarningPayload[];
   failure: RunFailedPayload | null;
   usage: BudgetUsage;
@@ -118,6 +122,7 @@ export const initialView: RunView = {
   stop: null,
   reportVersion: null,
   review: null,
+  growth: null,
   budgetWarnings: [],
   failure: null,
   usage: {},
@@ -369,6 +374,21 @@ function applyEvent(v: RunView, e: Event): { view: RunView; note: Summarised } {
         note: { kind: "source", text: p.note || "Papers updated" },
       };
     }
+    case "papers.added": {
+      const p = pl<PapersAddedPayload>(e);
+      const run = v.run ? { ...v.run, status: "running" as const } : v.run;
+      const text = p.titles.length > 0 ? `Reading added papers: ${p.titles.join("; ")}` : "Finishing the papers added before";
+      return { view: { ...v, run, growth: null, nowReason: text }, note: { kind: "phase", text } };
+    }
+    case "papers.read": {
+      const p = pl<PapersReadPayload>(e);
+      return {
+        view: { ...v, growth: p },
+        note: p.failure
+          ? { kind: "failure", failure: p.failure, text: `The added papers were not finished: ${p.message}` }
+          : { kind: "source", text: `${p.read ?? 0} added ${p.read === 1 ? "paper" : "papers"} read` },
+      };
+    }
     case "question.answered":
       return { view: v, note: { kind: "other", text: "A follow-up question was asked" } };
     default:
@@ -444,6 +464,7 @@ export function reduce(view: RunView, action: RunAction): RunView {
           // Known only from events, not from /state, so a reopened run learns them from the replayed log.
           passageCounts: next.passageCounts,
           failure: next.failure,
+          growth: next.growth,
           nowReason: next.nowReason,
           timeline: [...view.timeline, item].sort((a, b) => a.id - b.id),
         };

@@ -24,6 +24,11 @@ export const routes = {
   file: (id: string, name: string) => `/runs/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`,
   search: (id: string, q: string) => `/runs/${encodeURIComponent(id)}/search?q=${encodeURIComponent(q)}`,
   questions: (id: string) => `/runs/${encodeURIComponent(id)}/questions`,
+  papers: (id: string) => `/runs/${encodeURIComponent(id)}/papers`,
+  paperFile: (id: string, q: { name: string; paperId?: string }) =>
+    `/runs/${encodeURIComponent(id)}/papers/file?name=${encodeURIComponent(q.name)}${q.paperId ? `&paper_id=${encodeURIComponent(q.paperId)}` : ""}`,
+  searchAll: (q: string) => `/search?q=${encodeURIComponent(q)}`,
+  questionsAll: () => "/questions",
   stop: (id: string) => `/runs/${encodeURIComponent(id)}/stop`,
   adminOverview: () => "/admin/overview",
   adminRuns: () => "/admin/runs",

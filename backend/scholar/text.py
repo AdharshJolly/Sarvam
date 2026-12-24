@@ -90,11 +90,19 @@ def from_jats(body: bytes) -> tuple[str, list[Block]]:
     title = " ".join(" ".join(root.xpath("(//article-title)[1]//text()")).split())
     blocks: list[Block] = []
 
+    def inside(el, top) -> bool:
+        for parent in el.iterancestors():
+            if parent is top:
+                return False
+            if parent.tag in ("p", "td", "th", "caption"):
+                return True
+        return False
+
     def text_of(node) -> str:
         parts = []
-        for el in node.iter("p", "td", "th", "caption"):
-            if el.tag == "caption" or el.getparent().tag in ("td", "th", "caption"):
-                continue
+        for el in node.iter("p", "td", "th"):
+            if inside(el, node):
+                continue  # the element around it already gave this text
             line = " ".join("".join(el.itertext()).split())
             if line:
                 parts.append(line)
@@ -103,6 +111,8 @@ def from_jats(body: bytes) -> tuple[str, list[Block]]:
     def rows_of(table) -> list[str]:
         out = []
         for tr in table.iter("tr"):
+            if inside(tr, table):
+                continue
             cells = [" ".join("".join(c.itertext()).split()) for c in tr if c.tag in ("td", "th")]
             if any(cells):
                 out.append(" | ".join(cells))

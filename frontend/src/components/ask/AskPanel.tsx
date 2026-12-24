@@ -1,6 +1,8 @@
 import type { ResearchAnswer, SearchHit, SearchResults } from "@contracts/types";
-import { type FormEvent, type KeyboardEvent, useEffect, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { runApi } from "../../api";
+import { useAddPapers } from "../AddPapers";
+import { buildHash } from "../../lib/route";
 import { COVERED, HIT_GROUPS, askBlocked, excerpt, markTerms } from "../../lib/ask";
 import { saveDraft } from "../../lib/digDeeper";
 import { safeHref } from "../../lib/format";
@@ -32,8 +34,40 @@ function SourceLink({ url, label, title }: { url: string; label: string; title?:
   );
 }
 
+/** Where questions and searches go: one run, or all of a person's finished research. */
+export interface AskSource {
+  key: string;
+  about: string; // "this research" or "your research", as the texts below name it
+  search: (q: string) => Promise<SearchResults>;
+  list: () => Promise<ResearchAnswer[]>;
+  ask: (question: string) => Promise<ResearchAnswer>;
+  blocked: string | null;
+}
+
+/** The research a result comes from, when there is more than one it could be. */
+function FromRun({ runId, question }: { runId: string | undefined; question?: string }) {
+  if (!runId) return null;
+  return (
+    <p className="text-sm">
+      <a href={buildHash(runId)} className={LINK}>
+        {question ? `From: ${question}` : "Open the research it comes from"}
+      </a>
+    </p>
+  );
+}
+
 /** One question with its answer: the short answer, then each result with the sentence behind it. */
-export function AnswerCard({ answer, onResearch }: { answer: ResearchAnswer; onResearch?: (question: string) => void }) {
+export function AnswerCard({
+  answer,
+  onResearch,
+  onRead,
+}: {
+  answer: ResearchAnswer;
+  onResearch?: (question: string) => void;
+  /** Has a paper named here read by this review. */
+  onRead?: (paperId: string) => void;
+}) {
+  const across = (answer.across ?? 0) > 0;
   const points = answer.points ?? [];
   const unread = answer.unread ?? [];
   const removed = answer.removed ?? 0;
@@ -59,6 +93,7 @@ export function AnswerCard({ answer, onResearch }: { answer: ResearchAnswer; onR
               {p.secondhand ? (
                 <p className="text-sm font-semibold text-warn-fg">This paper is repeating earlier research here, not its own result.</p>
               ) : null}
+              {across ? <FromRun runId={p.run_id} /> : null}
             </li>
           ))}
         </ul>
@@ -80,6 +115,12 @@ export function AnswerCard({ answer, onResearch }: { answer: ResearchAnswer; onR
             {unread.map((u) => (
               <li key={u.paper_id}>
                 <SourceLink url={u.url} label={u.label} title={u.title} />
+                {across ? <FromRun runId={u.run_id} /> : null}
+                {onRead ? (
+                  <button type="button" className={`mt-0.5 block font-semibold ${LINK}`} onClick={() => onRead(u.paper_id)}>
+                    Read this paper and update the review
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -113,14 +154,18 @@ function Marked({ text, terms }: { text: string; terms: readonly string[] }) {
   );
 }
 
-function Hit({ hit, terms, onOpenClaim }: { hit: SearchHit; terms: readonly string[]; onOpenClaim: (id: string) => void }) {
+function Hit({ hit, terms, from, onOpenClaim }: { hit: SearchHit; terms: readonly string[]; from?: string; onOpenClaim?: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const claimId = hit.claim_id;
   const short = excerpt(hit.text, terms);
   return (
     <li className="flex flex-col gap-1 py-3">
-      {hit.kind === "statement" && claimId ? (
-        <button type="button" className={`text-left ${LINK}`} onClick={() => onOpenClaim(claimId)}>
+      {hit.kind === "statement" && claimId && !onOpenClaim ? (
+        <p>
+          <Marked text={hit.text} terms={terms} />
+        </p>
+      ) : hit.kind === "statement" && claimId ? (
+        <button type="button" className={`text-left ${LINK}`} onClick={() => onOpenClaim?.(claimId)}>
           <Marked text={hit.text} terms={terms} />
         </button>
       ) : hit.kind === "passage" ? (
@@ -140,12 +185,13 @@ function Hit({ hit, terms, onOpenClaim }: { hit: SearchHit; terms: readonly stri
         {hit.section && hit.section !== "other" ? ` (${hit.section})` : ""}
       </p>
       {hit.note && hit.kind !== "paper" ? <p className="text-sm font-semibold text-bad-fg">{hit.note}</p> : null}
+      {from ? <FromRun runId={hit.run_id} question={from} /> : null}
     </li>
   );
 }
 
 /** Search results in three groups: checked statements, the text itself, and papers nobody read. */
-export function HitList({ results, onOpenClaim }: { results: SearchResults; onOpenClaim: (id: string) => void }) {
+export function HitList({ results, onOpenClaim }: { results: SearchResults; onOpenClaim?: (id: string) => void }) {
   const hits = results.hits ?? [];
   if (hits.length === 0) {
     return (
@@ -170,7 +216,10 @@ export function HitList({ results, onOpenClaim }: { results: SearchResults; onOp
             <h3 className="font-semibold">{title}</h3>
             <ul className="divide-y divide-border-hairline">
               {mine.map((h, i) => (
-                <Hit key={h.claim_id ?? h.passage_id ?? i} hit={h} terms={results.terms ?? []} onOpenClaim={onOpenClaim} />
+                <Hit key={h.claim_id ?? h.passage_id ?? i} hit={h} terms={results.terms ?? []}
+                  {...(results.runs?.[h.run_id ?? ""] ? { from: results.runs[h.run_id ?? ""] } : {})}
+                  {...(onOpenClaim ? { onOpenClaim } : {})}
+                />
               ))}
             </ul>
           </section>
@@ -180,7 +229,7 @@ export function HitList({ results, onOpenClaim }: { results: SearchResults; onOp
   );
 }
 
-function Search({ runId, onOpenClaim }: { runId: string; onOpenClaim: (id: string) => void }) {
+function Search({ source, onOpenClaim }: { source: AskSource; onOpenClaim?: (id: string) => void }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -194,8 +243,8 @@ function Search({ runId, onOpenClaim }: { runId: string; onOpenClaim: (id: strin
     }
     let cancelled = false;
     const t = setTimeout(() => {
-      runApi
-        .searchRun(runId, q)
+      source
+        .search(q)
         .then((r) => {
           if (!cancelled) setResults(r);
         })
@@ -207,7 +256,7 @@ function Search({ runId, onOpenClaim }: { runId: string; onOpenClaim: (id: strin
       cancelled = true;
       clearTimeout(t);
     };
-  }, [runId, q]);
+  }, [source, q]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -223,17 +272,15 @@ function Search({ runId, onOpenClaim }: { runId: string; onOpenClaim: (id: strin
           onChange={(e) => setQuery(e.target.value)}
           className={`${FIELD} h-11 px-3`}
         />
-        <p className="mt-1.5 text-sm text-text-muted">Searches everything this research stored. Put a phrase in "quotes" to match it exactly.</p>
+        <p className="mt-1.5 text-sm text-text-muted">Searches everything {source.about} stored. Put a phrase in "quotes" to match it exactly.</p>
       </div>
-      {error ? <Banner tone="bad">The search failed: {error}</Banner> : results ? <HitList results={results} onOpenClaim={onOpenClaim} /> : null}
+      {error ? <Banner tone="bad">The search failed: {error}</Banner> : results ? <HitList results={results} {...(onOpenClaim ? { onOpenClaim } : {})} /> : null}
     </div>
   );
 }
 
-function Ask({ runId }: { runId: string }) {
-  const { view, newRun } = useSession();
-  const run = view.run;
-  const blocked = askBlocked(run?.mode, run?.status);
+function Ask({ source, onResearch, onRead }: { source: AskSource; onResearch: (q: string) => void; onRead?: (paperId: string) => void }) {
+  const blocked = source.blocked;
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -241,8 +288,8 @@ function Ask({ runId }: { runId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    runApi
-      .listQuestions(runId)
+    source
+      .list()
       .then((a) => {
         if (!cancelled) setAnswers(a);
       })
@@ -252,7 +299,7 @@ function Ask({ runId }: { runId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [runId]);
+  }, [source]);
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -261,7 +308,7 @@ function Ask({ runId }: { runId: string }) {
     setBusy(true);
     setError(null);
     try {
-      const got = await runApi.askQuestion(runId, text);
+      const got = await source.ask(text);
       setAnswers((old) => [got, ...old]);
       setQuestion("");
     } catch (err) {
@@ -276,17 +323,6 @@ function Ask({ runId }: { runId: string }) {
       void submit();
     }
   };
-  const research = (q: string) => {
-    if (!run) return;
-    saveDraft({
-      question: q,
-      scope: run.scope ?? {},
-      fromRunId: runId,
-      ...(run.research_type === "academic" ? { researchType: run.research_type } : {}),
-    });
-    newRun();
-  };
-
   return (
     <div className="flex flex-col gap-4">
       {blocked ? (
@@ -308,7 +344,7 @@ function Ask({ runId }: { runId: string }) {
           />
           <div className="mt-2 flex items-start justify-between gap-4">
             <p className="text-sm text-text-muted">
-              Answered only from what this research already read, with quotes. Uses a little model credit.
+              Answered only from what {source.about} already read, with quotes. Uses a little model credit.
             </p>
             <Button type="submit" variant="primary" disabled={busy || question.trim().length < 3} className="shrink-0">
               {busy ? "Reading..." : "Ask"}
@@ -327,36 +363,97 @@ function Ask({ runId }: { runId: string }) {
       {error ? <Banner tone="bad">{error}</Banner> : null}
       <div className="divide-y divide-border-hairline">
         {answers.map((a) => (
-          <AnswerCard key={a.id} answer={a} onResearch={research} />
+          <AnswerCard key={a.id} answer={a} onResearch={onResearch} {...(onRead ? { onRead } : {})} />
         ))}
       </div>
     </div>
   );
 }
 
-/** A follow-up question or a word search over one run, without starting new research. */
-export function AskPanel({ onOpenClaim }: { onOpenClaim: (id: string) => void }) {
-  const { runId } = useSession();
+/** A question or a word search over what is already stored. */
+export function AskAndSearch({
+  source,
+  onOpenClaim,
+  onResearch,
+  onRead,
+}: {
+  source: AskSource;
+  onOpenClaim?: (id: string) => void;
+  onResearch: (q: string) => void;
+  onRead?: (paperId: string) => void;
+}) {
   const [mode, setMode] = useState<"ask" | "search">("ask");
-  if (!runId) return null;
   return (
     <div className="flex flex-col gap-5 pb-6">
-      <Segmented
-        label="Ask or search"
-        value={mode}
-        onChange={setMode}
-        options={[
-          { id: "ask", label: "Ask a question" },
-          { id: "search", label: "Search the evidence" },
-        ]}
-      />
+      <div>
+        <Segmented
+          label="Ask or search"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { id: "ask", label: "Ask a question" },
+            { id: "search", label: "Search the evidence" },
+          ]}
+        />
+      </div>
       {/* Both stay mounted, so switching loses neither the results nor a question being answered. */}
       <div hidden={mode !== "ask"}>
-        <Ask runId={runId} />
+        <Ask source={source} onResearch={onResearch} {...(onRead ? { onRead } : {})} />
       </div>
       <div hidden={mode !== "search"}>
-        <Search runId={runId} onOpenClaim={onOpenClaim} />
+        <Search source={source} {...(onOpenClaim ? { onOpenClaim } : {})} />
       </div>
     </div>
+  );
+}
+
+/** Ask or search one run, without starting new research. */
+export function AskPanel({ onOpenClaim, onReading }: { onOpenClaim: (id: string) => void; onReading: () => void }) {
+  const { runId, view, newRun } = useSession();
+  const adding = useAddPapers();
+  const run = view.run;
+  const blocked = askBlocked(run?.mode, run?.status);
+  const source = useMemo<AskSource | null>(
+    () =>
+      runId
+        ? {
+            key: runId,
+            about: "this research",
+            search: (q) => runApi.searchRun(runId, q),
+            list: () => runApi.listQuestions(runId),
+            ask: (q) => runApi.askQuestion(runId, q),
+            blocked,
+          }
+        : null,
+    [runId, blocked],
+  );
+  if (!runId || !source) return null;
+  const research = (q: string) => {
+    if (!run) return;
+    saveDraft({
+      question: q,
+      scope: run.scope ?? {},
+      fromRunId: runId,
+      ...(run.research_type === "academic" ? { researchType: run.research_type } : {}),
+    });
+    newRun();
+  };
+  const read = async (paperId: string) => {
+    if (!adding.busy && (await adding.papers([paperId]))) onReading();
+  };
+  return (
+    <>
+      {adding.error ? (
+        <div className="mb-4">
+          <Banner tone="bad">{adding.error}</Banner>
+        </div>
+      ) : null}
+      <AskAndSearch
+        source={source}
+        onOpenClaim={onOpenClaim}
+        onResearch={research}
+        {...(adding.allowed ? { onRead: (id: string) => void read(id) } : {})}
+      />
+    </>
   );
 }

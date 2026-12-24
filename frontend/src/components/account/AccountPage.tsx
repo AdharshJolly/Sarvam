@@ -195,7 +195,7 @@ export function AccountPage() {
 
       <Dialog isOpen={deleteModalOpen} onClose={() => setDeleteModalOpen(false)} title="Delete your account?">
         <div className="flex max-w-md flex-col gap-5">
-          <p>Your account and sign-ins are deleted, and your identity is removed from past runs. This cannot be undone.</p>
+          <p>Your account and sign-ins are deleted, and your past runs are closed to everyone but an administrator. This cannot be undone.</p>
           <Field id="confirmDeleteField" label="Type DELETE to confirm" value={deleteConfirmText} onChange={setDeleteConfirmText} autoComplete="off" />
           <div className="flex justify-end gap-3">
             <Button onClick={() => setDeleteModalOpen(false)}>Keep account</Button>

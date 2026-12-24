@@ -13,6 +13,7 @@ export type PageId =
   | "landing"
   | "workspace"
   | "history"
+  | "ask"
   | "run"
   | "signin"
   | "register"
@@ -39,6 +40,7 @@ export function getRoutePage(hash: string): PageId {
   if (hash.startsWith("#/register")) return "register";
   if (hash.startsWith("#/account")) return "account";
   if (hash.startsWith("#/workspace") || hash.startsWith("#/new")) return "workspace";
+  if (hash.startsWith("#/ask")) return "ask"; // a question to all finished research
   if (hash.startsWith("#/history")) return "history"; // the user's run history
   if (hash.startsWith("#/admin")) return "console"; // operator console (role-gated, ADR B-36)
   if (hash.startsWith("#/privacy")) return "privacy";

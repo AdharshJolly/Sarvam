@@ -13,6 +13,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from contracts.models import (
+    AddedPaper,
     Budget,
     Challenge,
     ChallengeOutcome,
@@ -62,6 +63,8 @@ class EventType(StrEnum):
     REVIEW_UPDATED = "review.updated"  # CL-41: papers found, screened or read; searches made
     RUN_COMPLETED = "run.completed"
     RUN_FAILED = "run.failed"
+    PAPERS_ADDED = "papers.added"  # CL-46: a finished review is running again to read more papers
+    PAPERS_READ = "papers.read"  # CL-46: what came of them; run.completed follows
     QUESTION_ANSWERED = "question.answered"  # CL-44: after the run, not part of its usage
 
 
@@ -211,6 +214,20 @@ class RunFailedPayload(Contract):
     message: str
 
 
+class PapersAddedPayload(Contract):
+    titles: list[str]
+
+
+class PapersReadPayload(Contract):
+    """The outcome of adding papers. With a failure the earlier report is still the current one."""
+
+    read: int = 0
+    papers: list[AddedPaper] = Field(default_factory=list)
+    report_version: int | None = None
+    failure: FailureType | None = None
+    message: str = ""
+
+
 class QuestionAnsweredPayload(Contract):
     """A follow-up question about a finished run: its answer, or why there is none."""
 
@@ -246,5 +263,7 @@ EVENT_PAYLOADS: dict[EventType, type[Contract]] = {
     EventType.REVIEW_UPDATED: ReviewUpdatedPayload,
     EventType.RUN_COMPLETED: RunCompletedPayload,
     EventType.RUN_FAILED: RunFailedPayload,
+    EventType.PAPERS_ADDED: PapersAddedPayload,
+    EventType.PAPERS_READ: PapersReadPayload,
     EventType.QUESTION_ANSWERED: QuestionAnsweredPayload,
 }

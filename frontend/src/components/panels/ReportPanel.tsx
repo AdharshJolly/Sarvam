@@ -15,6 +15,7 @@ import { useEvidence } from "../../state/EvidenceContext";
 import { openConflictCount } from "../../state/selectors";
 import { errorText, useSession } from "../../state/useRunSession";
 import type { MeterKind } from "../BudgetMeters";
+import { GrowthResult } from "../AddPapers";
 import { RunProgress } from "../RunProgress";
 import { ReportBody } from "../report/ReportBody";
 import { type ContentsEntry, ReportContents } from "../report/ReportContents";
@@ -211,6 +212,18 @@ export function ReportPanel({
   const chip = view.stop ? finalStateChip(view.stop.state) : null;
   return (
     <div className="@container">
+      {running || view.growth ? (
+        <div className="no-print mb-8">
+          {running ? (
+            <Banner tone="info" icon="LoaderCircle">
+              <p className="font-semibold">Added papers are being read. Until they are done, this is the earlier version.</p>
+              <p className="mt-1 text-sm">{view.nowReason}</p>
+            </Banner>
+          ) : (
+            <GrowthResult />
+          )}
+        </div>
+      ) : null}
       <div className="grid gap-x-12 gap-y-12 @4xl:grid-cols-[minmax(0,1fr)_17rem] @6xl:grid-cols-[11rem_minmax(0,1fr)_18rem]">
         <div className="no-print hidden @6xl:block">
           <div className="sticky top-32 max-h-[calc(100dvh-9rem)] overflow-y-auto">

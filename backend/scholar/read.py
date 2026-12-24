@@ -151,7 +151,7 @@ async def blocks_of(res: FetchResult, char_cap: int, slots: asyncio.Semaphore) -
                 return []
         return from_plain(text)
     if res.content_type.endswith("xml") and res.content_type != "application/xhtml+xml":
-        title, blocks = from_jats(res.body)
+        title, blocks = await asyncio.to_thread(from_jats, res.body)
         return cap([("abstract", title), *blocks], char_cap) if blocks else []
     text, _ = clean_html(res.text(), char_cap)
     return from_plain(text)
@@ -171,13 +171,15 @@ async def run_fetch(
     run_id: str,
     *,
     round: int = 0,
+    only: set[str] | None = None,
 ) -> int:
-    """ACQUIRE: the full text where it is open, else the abstract. Returns the papers read."""
+    """ACQUIRE: the full text where it is open, else the abstract. Returns the papers read.
+    `only` names the sources of papers added later, which belong to no search task."""
     tasks = {t.id: t.round for t in repo.list_tasks(conn, run_id)}
     sources = [
         s
         for s in repo.list_sources(conn, run_id, status="found")
-        if tasks.get(s.task_id or "", 0) == round
+        if (s.id in only if only is not None else tasks.get(s.task_id or "", 0) == round)
     ]
     em.emit(
         EventType.PHASE_ENTERED,
@@ -275,6 +277,54 @@ async def run_fetch(
     if stop is not None:
         raise stop
     return read
+
+
+def store_text(
+    conn: sqlite3.Connection,
+    em: Emitter,
+    settings: Settings,
+    run_id: str,
+    source: Source,
+    blocks: list[Block],
+    *,
+    round: int,
+) -> int:
+    """Store text a person supplied. A paper known only by its abstract keeps those passages, and
+    the claims that quote them: the new text is added after them. Returns the index of the first
+    new passage."""
+    old = repo.list_passages(conn, source.id)
+    text, items, sections = passages_of(blocks, settings.thresholds)
+    path = _folder(settings, run_id) / f"{source.id}.txt"
+    before = ""
+    if old:
+        before = path.read_text(encoding="utf-8") if path.exists() else ""
+        before = before.ljust(max(p.char_end for p in old)) + "\n\n"
+    text = before + text
+    path.write_text(text, encoding="utf-8", newline="\n")
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    repo.update_source(
+        conn,
+        source.id,
+        status=SourceStatus.FETCHED.value,
+        content_hash=digest,
+        retrieved_at=repo.now_iso(),
+        fail_reason=None,
+    )
+    em.emit(
+        EventType.SOURCE_FETCHED,
+        SourceFetchedPayload(source_id=source.id, chars=len(text), content_hash=digest),
+        round=round,
+    )
+    first = max((p.idx for p in old), default=-1) + 1
+    shift = len(before)
+    moved = [(t, a + shift, b + shift) for t, a, b in items]
+    repo.insert_passages(conn, source.id, moved, sections, first=first)
+    em.emit(
+        EventType.PASSAGES_CREATED,
+        PassagesCreatedPayload(source_id=source.id, count=len(old) + len(items)),
+        round=round,
+    )
+    return first
 
 
 def publish(
@@ -458,9 +508,11 @@ async def run_read(
     *,
     round: int = 0,
     only: list[tuple[EvidenceSlot, list[Passage]]] | None = None,
+    sources: dict[str, int] | None = None,
 ) -> int:
     """CLAIMS: one reading per new paper. `only` (what settled a challenge) reads just those
-    passages again, for the attacked point. Returns the claims stored."""
+    passages again, for the attacked point. `sources` names papers added later, each with the
+    index of its first new passage. Returns the claims stored."""
     t: Thresholds = settings.thresholds
     em.emit(
         EventType.PHASE_ENTERED,
@@ -490,9 +542,13 @@ async def run_read(
                     jobs.append((source, sp, [slot], mine))
             continue
         task = tasks.get(source.task_id or "")
-        if (task.round if task else 0) != round:
+        if sources is not None:
+            if source.id not in sources:
+                continue
+        elif (task.round if task else 0) != round:
             continue
-        passages = repo.list_passages(conn, source.id)
+        first = (sources or {}).get(source.id, 0)
+        passages = [p for p in repo.list_passages(conn, source.id) if p.idx >= first]
         own = [task.slot_id] if task else []
         wanted_slots = [slots[i] for i in dict.fromkeys([*own, *sp.paper.slot_ids]) if i in slots]
         wanted_slots = wanted_slots[: t.paper_slots]

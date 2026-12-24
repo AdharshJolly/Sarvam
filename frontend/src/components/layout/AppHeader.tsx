@@ -3,14 +3,15 @@ import { Brand } from "../ui/Brand";
 import { ThemeToggle } from "./ThemeToggle";
 import { UserMenu } from "./UserMenu";
 
-export type NavId = "workspace" | "history";
+export type NavId = "workspace" | "history" | "ask";
 
 const NAV: ReadonlyArray<{ id: NavId; href: string; label: string }> = [
   { id: "workspace", href: "#/workspace", label: "New research" },
   { id: "history", href: "#/history", label: "History" },
+  { id: "ask", href: "#/ask", label: "Ask" },
 ];
 
-/** The one top bar, the same on every page: brand, two destinations, and the account menu. */
+/** The one top bar, the same on every page: brand, three destinations, and the account menu. */
 export function AppHeader({ current }: { current?: NavId }) {
   const { user, token, loading } = useAuth();
   // A stored sign-in is still being checked: show neither set of links, so nothing flashes.

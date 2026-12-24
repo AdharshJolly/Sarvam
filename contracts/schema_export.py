@@ -51,6 +51,7 @@ ROOTS: list[type] = [
     models.Review,
     models.CitationRef,
     models.ReportView,
+    models.PapersAdd,
     models.QuestionAsk,
     models.AnswerPoint,
     models.UnreadPaper,

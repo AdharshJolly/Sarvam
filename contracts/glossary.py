@@ -327,6 +327,12 @@ GLOSSARY: dict[str, dict[str, GlossaryEntry]] = {
         EventType.RUN_FAILED.value: _e(
             "Run failed", "The run ended with an error; the reason is shown."
         ),
+        EventType.PAPERS_ADDED.value: _e(
+            "Papers added", "The finished review started reading papers the reader added."
+        ),
+        EventType.PAPERS_READ.value: _e(
+            "Added papers read", "The added papers were read, or the reason they were not is given."
+        ),
         EventType.QUESTION_ANSWERED.value: _e(
             "Question asked", "A follow-up question was put to the finished research."
         ),

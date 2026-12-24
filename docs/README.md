@@ -4,6 +4,7 @@
 | --- | --- |
 | [`architecture/`](architecture/README.md) | Architecture of Sarvam as built (pipeline, gateway, store, events). |
 | [`architecture/security.md`](architecture/security.md) | Security boundaries. |
+| [`deployment.md`](deployment.md) | Putting Sarvam online: accounts, limits, HTTPS, backup. |
 | [`architecture/frontend.md`](architecture/frontend.md) | Frontend structure. |
 | [`decisions/`](decisions/README.md) | Decision log and contract change log. Log every contract or schema change. |
 | [`design/MASTER.md`](design/MASTER.md) | Design system (tokens, typography, UI rules). |

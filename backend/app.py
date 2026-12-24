@@ -3,7 +3,8 @@
 Endpoints under /api: health, POST /runs, GET /runs/{id}, GET /runs/{id}/events (SSE),
 GET /runs/{id}/state, GET /runs/{id}/claims/{cid}, GET /runs/{id}/report,
 GET /runs/{id}/files/{name} (academic runs), GET /runs/{id}/search, GET and POST
-/runs/{id}/questions, POST /runs/{id}/stop.
+/runs/{id}/questions, POST /runs/{id}/papers and /papers/file (academic runs), POST
+/runs/{id}/stop.
 
 A run executes as one asyncio task on its own DB connection (decision B-10). In the test env no
 work is started unless a runner is injected, so POST /runs stays a pure create (run row + event).
@@ -24,29 +25,40 @@ from typing import Any
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
 from backend import __version__, ask, auth
 from backend.admin import actions as admin_actions
 from backend.admin.router import build_admin_router
 from backend.controller import REPLAY_PROFILE, RunHandle, run_research
 from backend.gateway import BudgetExceeded, GatewayError
+from backend.limits import Attempts
 from backend.pipeline.claims import locate_quote
 from backend.pipeline.discover import classify, pinned_sources
+from backend.pipeline.pdftext import UnreadablePdf, clean_pdf_isolated
+from backend.scholar import grow
 from backend.scholar.export import FILES, build_file
 from backend.scholar.plan import academic_budget
+from backend.scholar.text import from_plain
 from backend.store import repo
 from backend.store.db import ThreadLocalConnection, connect, init_db
 from backend.store.emit import Emitter
 from backend.store.events import append_event, read_events
 from contracts.config import Settings
-from contracts.events import EventType, RunFailedPayload
+from contracts.events import (
+    Event,
+    EventType,
+    PapersAddedPayload,
+    PapersReadPayload,
+    RunFailedPayload,
+)
 from contracts.models import (
     AuthResponse,
     Budget,
     ClaimEvidence,
     FailureType,
     Mode,
+    PapersAdd,
     QuestionAsk,
     ReportView,
     ResearchAnswer,
@@ -65,8 +77,11 @@ from contracts.models import (
 )
 
 Runner = Callable[[str, Settings, RunHandle], Awaitable[None]]
+Grower = Callable[[str, grow.Growth, Settings, RunHandle], Awaitable[None]]
 
 _DEFAULT_FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+MAX_BODY_BYTES = 1024 * 1024
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 HEARTBEAT_SECONDS = 15.0
 POLL_SECONDS = 0.25
 TERMINAL_EVENTS = {EventType.RUN_COMPLETED, EventType.RUN_FAILED}
@@ -77,9 +92,20 @@ async def default_runner(run_id: str, settings: Settings, handle: RunHandle) -> 
     await run_research(run_id, settings=settings, handle=handle)
 
 
+async def default_grower(
+    run_id: str, growth: grow.Growth, settings: Settings, handle: RunHandle
+) -> None:
+    await grow.run_growth(run_id, growth, settings=settings, handle=handle)
+
+
 def _fail_stale_runs(conn: sqlite3.Connection) -> None:
-    """A run left `running` by a crash or restart can never finish: mark it failed (typed)."""
+    """A run left `running` by a crash or restart can never finish: mark it failed (typed). A
+    finished review that was reading added papers is finished again, with its earlier report."""
     for row in conn.execute("SELECT id FROM runs WHERE status='running'").fetchall():
+        if grow.was_finished(conn, row["id"]):
+            stopped = PapersReadPayload(failure=FailureType.BLOCKED, message="server restarted")
+            grow.close_growth(conn, row["id"], stopped)
+            continue
         Emitter(conn, row["id"]).emit(
             EventType.RUN_FAILED,
             RunFailedPayload(failure=FailureType.BLOCKED, message="server restarted"),
@@ -88,11 +114,19 @@ def _fail_stale_runs(conn: sqlite3.Connection) -> None:
 
 
 def create_app(
-    settings: Settings | None = None, *, runner: Runner | None = None, ask_llm: Any = None
+    settings: Settings | None = None,
+    *,
+    runner: Runner | None = None,
+    ask_llm: Any = None,
+    grower: Grower | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     if runner is None and settings.env != "test":
         runner = default_runner
+    if grower is None and settings.env != "test":
+        grower = default_grower
+
+    online = settings.env == "production"
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -115,10 +149,32 @@ def create_app(
         description="Sarvam: Evidence-First Autonomous Research Agent",
         version=__version__,
         lifespan=lifespan,
+        # The interactive API pages are for development.
+        **({"docs_url": None, "redoc_url": None, "openapi_url": None} if online else {}),
     )
     app.state.settings = settings
     app.state.runs = {}  # run id -> RunHandle
     app.state.asking = set()  # run and user ids with a question being answered
+
+    # Per address and account, so that nobody can lock somebody else out; and per address alone.
+    guesses = (Attempts(10, 900), Attempts(50, 900))
+    sign_ups = Attempts(10, 3600)
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        size = request.headers.get("content-length", "")
+        upload = request.url.path.endswith("/papers/file")
+        if size.isdigit() and int(size) > MAX_BODY_BYTES and not upload:
+            return JSONResponse({"detail": "The request is too large"}, status_code=413)
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if online:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        if request.url.path.startswith(settings.api_prefix):
+            response.headers.setdefault("Cache-Control", "no-store")  # a person's own research
+        return response
 
     app.add_middleware(
         CORSMiddleware,
@@ -156,12 +212,41 @@ def create_app(
                 detail=f"Cost quota of ${quota:.2f} reached; ask an administrator to raise it",
             )
 
+    def require_free_slot(conn: sqlite3.Connection, user_id: str) -> None:
+        """An account with a spending limit does one thing at a time: a limit is checked against
+        settled costs, and research started side by side would pass it together."""
+        row = conn.execute(
+            "SELECT u.quota_usd, (SELECT COUNT(*) FROM runs r WHERE r.user_id = u.id"
+            " AND r.status IN ('queued', 'running')) AS busy FROM users u WHERE u.id = ?",
+            (user_id,),
+        ).fetchone()
+        if row and row["quota_usd"] is not None and row["busy"]:
+            raise HTTPException(
+                status_code=409, detail="Your earlier research is still running; wait or stop it"
+            )
+
+    def may_start(request: Request) -> UserPublic | None:
+        """The caller, who needs an account when the server asks for one (CL-45)."""
+        caller = get_current_user(request)
+        if caller is None and settings.require_sign_in:
+            raise HTTPException(status_code=401, detail="Sign in to do this")
+        return caller
+
     def require_owner(run: Run, request: Request) -> None:
-        """Owned runs: owner or admin only (B-36)."""
+        """An owned run is its owner's and the admins' only. A run without an owner is open on a
+        person's own computer; behind a sign-in, or once hidden, it is for admins only."""
+        caller = get_current_user(request)
+        if caller is not None and caller.role == "admin":
+            return
         if run.user_id is not None:
-            caller = get_current_user(request)
-            if caller is None or (caller.id != run.user_id and caller.role != "admin"):
-                raise HTTPException(status_code=403, detail="not your run")
+            allowed = caller is not None and caller.id == run.user_id
+        else:
+            row = request.app.state.db.execute(
+                "SELECT hidden FROM runs WHERE id = ?", (run.id,)
+            ).fetchone()
+            allowed = not settings.require_sign_in and not row["hidden"]
+        if not allowed:
+            raise HTTPException(status_code=403, detail="not your run")
 
     def require_run(conn: sqlite3.Connection, run_id: str) -> Run:
         run = repo.get_run(conn, run_id)
@@ -169,15 +254,21 @@ def create_app(
             raise HTTPException(status_code=404, detail=f"run {run_id} not found")
         return run
 
+    def own_run(request: Request, run_id: str) -> Run:
+        """The run, for somebody who may see it. Every route below that names a run starts here."""
+        run = require_run(request.app.state.db, run_id)
+        require_owner(run, request)
+        return run
+
     def summary(request: Request, run_id: str) -> RunSummary:
         conn = request.app.state.db
         handle = request.app.state.runs.get(run_id)
-        usage = handle.gateway.usage() if handle and handle.gateway else None
+        usage = handle.usage() if handle else None
         result = repo.build_run_summary(conn, run_id, usage)
         if result is None:
             raise HTTPException(status_code=404, detail=f"run {run_id} not found")
         if handle and handle.gateway:  # read last: a finished run must not show earlier counts
-            result = result.model_copy(update={"usage": handle.gateway.usage()})
+            result = result.model_copy(update={"usage": handle.usage()})
         return result
 
     @api.get("/health")
@@ -197,6 +288,7 @@ def create_app(
             "live_available": live,
             # Papers are searched in open indexes, so an academic run needs only the model.
             "academic_available": bool(settings.llm_api_key.get_secret_value()),
+            "registration_open": settings.registration_open,
             "default_mode": "LIVE" if live and settings.mode == "live" else "REPLAY",
         }
 
@@ -205,6 +297,15 @@ def create_app(
     @api.post("/auth/register", status_code=201)
     def register(body: UserCreate, request: Request) -> AuthResponse:
         conn = request.app.state.db
+        where = request.client.host if request.client else ""
+        if not settings.registration_open:
+            raise HTTPException(status_code=403, detail="New accounts are closed on this server")
+        if online and body.email.strip().lower() in settings.admin_emails:
+            # Nobody has proved that the address is theirs: `backend.admin.seed` makes admins.
+            raise HTTPException(status_code=403, detail="This account is created on the server")
+        if online and sign_ups.blocked(where):
+            raise HTTPException(status_code=429, detail="Too many new accounts; try again later")
+        sign_ups.add(where)
         try:
             user, token = auth.register_user(
                 conn,
@@ -212,6 +313,7 @@ def create_app(
                 password=body.password,
                 display_name=body.display_name,
                 admin_emails=settings.admin_emails,
+                quota_usd=settings.new_user_quota_usd,
             )
             return AuthResponse(token=token, user=user)
         except auth.AuthError as exc:
@@ -220,6 +322,12 @@ def create_app(
     @api.post("/auth/login")
     def login(body: UserLogin, request: Request) -> AuthResponse:
         conn = request.app.state.db
+        where = request.client.host if request.client else ""
+        keys = (f"{where} {body.email.strip().lower()[:255]}", where)
+        if any(g.blocked(k) for g, k in zip(guesses, keys, strict=True)):
+            raise HTTPException(
+                status_code=429, detail="Too many failed sign-ins; try again in 15 minutes"
+            )
         try:
             user, token = auth.login_user(
                 conn,
@@ -227,8 +335,11 @@ def create_app(
                 password=body.password,
                 admin_emails=settings.admin_emails,
             )
+            guesses[0].clear(keys[0])
             return AuthResponse(token=token, user=user)
         except auth.AuthError as exc:
+            for g, k in zip(guesses, keys, strict=True):
+                g.add(k)
             raise HTTPException(status_code=401, detail=str(exc)) from exc
 
     @api.post("/auth/logout")
@@ -291,10 +402,12 @@ def create_app(
         user = get_current_user(request)
         if user:
             rows = conn.execute(
-                "SELECT * FROM runs WHERE hidden = 0 AND (user_id = ? OR user_id IS NULL)"
+                "SELECT * FROM runs WHERE hidden = 0 AND (user_id = ? OR (user_id IS NULL AND ?))"
                 " ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?",
-                (user.id, limit, offset),
+                (user.id, not settings.require_sign_in, limit, offset),
             ).fetchall()
+        elif settings.require_sign_in:
+            raise HTTPException(status_code=401, detail="Sign in to see your research")
         else:  # anonymous callers only see unowned runs (B-36: no cross-user leak)
             rows = conn.execute(
                 "SELECT * FROM runs WHERE hidden = 0 AND user_id IS NULL"
@@ -305,6 +418,7 @@ def create_app(
 
     @api.post("/runs", status_code=201)
     async def create_run(body: RunCreate, request: Request) -> Run:
+        current_user = may_start(request)
         question = body.question.strip()
         if not question:
             raise HTTPException(status_code=422, detail="question must not be blank")
@@ -336,9 +450,9 @@ def create_app(
         if academic:
             budget = academic_budget(budget)
 
-        current_user = get_current_user(request)
         if current_user is not None:
             require_quota(conn, current_user.id)
+            require_free_slot(conn, current_user.id)
         run = Run(
             id=f"R{secrets.token_hex(4)}",
             user_id=current_user.id if current_user else None,
@@ -407,10 +521,12 @@ def create_app(
 
     @api.get("/runs/{run_id}")
     def get_run(run_id: str, request: Request) -> RunSummary:
+        own_run(request, run_id)
         return summary(request, run_id)
 
     @api.get("/runs/{run_id}/state")
     def get_state(run_id: str, request: Request) -> RunState:
+        own_run(request, run_id)
         state = repo.build_run_state(request.app.state.db, run_id)
         if state is None:
             raise HTTPException(status_code=404, detail=f"run {run_id} not found")
@@ -419,7 +535,7 @@ def create_app(
     @api.get("/runs/{run_id}/claims/{claim_id}")
     def get_claim(run_id: str, claim_id: str, request: Request) -> ClaimEvidence:
         conn = request.app.state.db
-        require_run(conn, run_id)
+        own_run(request, run_id)
         evidence = repo.build_claim_evidence(conn, run_id, claim_id, locate_quote)
         if evidence is None:
             raise HTTPException(status_code=404, detail=f"claim {claim_id} not found")
@@ -428,7 +544,7 @@ def create_app(
     @api.get("/runs/{run_id}/report")
     def get_report(run_id: str, request: Request) -> ReportView:
         conn = request.app.state.db
-        require_run(conn, run_id)
+        own_run(request, run_id)
         view = repo.build_report_view(conn, run_id)
         if view is None:
             raise HTTPException(status_code=404, detail="no report yet")
@@ -438,7 +554,7 @@ def create_app(
     def get_file(run_id: str, name: str, request: Request) -> Response:
         """A file of a finished literature review: Word, Markdown, CSV, BibTeX, RIS or all."""
         conn = request.app.state.db
-        run = require_run(conn, run_id)
+        run = own_run(request, run_id)
         if name not in FILES or run.research_type is not ResearchType.ACADEMIC:
             raise HTTPException(status_code=404, detail="no such file for this run")
         try:
@@ -460,15 +576,13 @@ def create_app(
     ) -> SearchResults:
         """Words in the statements, passages and papers of a run. No model call, no cost."""
         conn = request.app.state.db
-        run = require_run(conn, run_id)
-        require_owner(run, request)
+        run = own_run(request, run_id)
         return ask.search(conn, run, q, limit)
 
     @api.get("/runs/{run_id}/questions")
     def list_questions(run_id: str, request: Request) -> list[ResearchAnswer]:
         conn = request.app.state.db
-        run = require_run(conn, run_id)
-        require_owner(run, request)
+        run = own_run(request, run_id)
         caller = get_current_user(request)
         # The owner of a run, or an admin, reads every question put to it.
         everything = run.user_id is not None or (caller is not None and caller.role == "admin")
@@ -478,8 +592,7 @@ def create_app(
     async def ask_question(run_id: str, body: QuestionAsk, request: Request) -> ResearchAnswer:
         """Answer from what this run stored, and nothing else. Two or three model calls."""
         conn = request.app.state.db
-        run = require_run(conn, run_id)
-        require_owner(run, request)
+        run = own_run(request, run_id)
         question = " ".join(body.question.split())
         if len(question) < 3:
             raise HTTPException(status_code=422, detail="question must not be blank")
@@ -496,15 +609,30 @@ def create_app(
             require_quota(conn, caller.id)
         elif ask.anonymous_attempts(conn, run_id) >= ask.ANONYMOUS_QUESTIONS:
             raise HTTPException(status_code=403, detail="Sign in to ask more about this research")
+        return await put_question(request, question, run, caller)
+
+    async def put_question(
+        request: Request,
+        question: str,
+        run: Run,
+        caller: UserPublic | None,
+        across: list[Run] | None = None,
+    ) -> ResearchAnswer:
         asking = request.app.state.asking
         # One at a time per run and per person, so that the quota is checked against settled costs.
-        busy = {run_id} | ({caller.id} if caller else set())
+        busy = ({run.id} if across is None else set()) | ({caller.id} if caller else set())
         if busy & asking:
             raise HTTPException(status_code=409, detail="The previous question is being answered")
         asking.update(busy)
         try:
             return await ask.answer(
-                conn, run, question, settings, llm=ask_llm, asked_by=caller.id if caller else None
+                request.app.state.db,
+                run,
+                question,
+                settings,
+                llm=ask_llm,
+                asked_by=caller.id if caller else None,
+                across=across,
             )
         except BudgetExceeded as exc:
             raise HTTPException(
@@ -518,11 +646,147 @@ def create_app(
         finally:
             asking.difference_update(busy)
 
+    def everything_of(request: Request) -> tuple[UserPublic, list[Run]]:
+        user = require_auth(request)
+        shared = not settings.require_sign_in
+        return user, ask.finished_runs(request.app.state.db, user.id, shared=shared)
+
+    @api.get("/search")
+    def search_everything(
+        request: Request,
+        q: str = Query(min_length=2, max_length=300),
+        limit: int = Query(default=30, ge=3, le=100),
+    ) -> SearchResults:
+        """Word search over all of the caller's finished research (CL-47)."""
+        _, runs = everything_of(request)
+        return ask.search(request.app.state.db, runs, q, limit)
+
+    @api.get("/questions")
+    def list_everything_asked(request: Request) -> list[ResearchAnswer]:
+        return ask.list_across(request.app.state.db, require_auth(request).id)
+
+    @api.post("/questions", status_code=201)
+    async def ask_everything(body: QuestionAsk, request: Request) -> ResearchAnswer:
+        """Answer from all of the caller's finished research, and nothing else (CL-47)."""
+        user, runs = everything_of(request)
+        question = " ".join(body.question.split())
+        if len(question) < 3:
+            raise HTTPException(status_code=422, detail="question must not be blank")
+        if not runs:
+            raise HTTPException(status_code=409, detail="You have no finished research to ask yet")
+        require_quota(request.app.state.db, user.id)
+        return await put_question(request, question, runs[0], user, runs)
+
+    def growable(run_id: str, request: Request) -> Run:
+        """The run, when papers can be added to it now."""
+        may_start(request)
+        run = own_run(request, run_id)
+        conn = request.app.state.db
+        if run.research_type is not ResearchType.ACADEMIC:
+            raise HTTPException(status_code=409, detail="Papers can be added to a review only")
+        if run.mode is Mode.REPLAY:
+            raise HTTPException(
+                status_code=409, detail="This is a recorded demo; adding papers needs live research"
+            )
+        if run.status != "completed" or repo.build_report_view(conn, run_id) is None:
+            raise HTTPException(status_code=409, detail="Wait until the review has finished")
+        if run_id in request.app.state.asking:
+            raise HTTPException(
+                status_code=409, detail="Wait until the current question or file is done"
+            )
+        done = conn.execute(
+            "SELECT COUNT(*) FROM events WHERE run_id = ? AND type = ?",
+            (run_id, EventType.PAPERS_ADDED.value),
+        ).fetchone()[0]
+        if done >= grow.MAX_GROWTHS:
+            raise HTTPException(
+                status_code=409, detail="This review has been extended as often as it can be"
+            )
+        if run.user_id is not None:  # the owner pays, also when an administrator adds the paper
+            require_quota(conn, run.user_id)
+            require_free_slot(conn, run.user_id)
+        if grower is None:
+            raise HTTPException(status_code=503, detail="This server cannot read papers")
+        return run
+
+    def start_growth(run: Run, growth: grow.Growth, request: Request) -> RunSummary:
+        conn = request.app.state.db
+        if why := grow.refusal(conn, run, growth):
+            raise HTTPException(status_code=422, detail=why)
+        handle = RunHandle(before=summary(request, run.id).usage)
+        titles = growth.titles(conn, run.id)
+        # One statement decides: of two requests at once only one finds the review finished.
+        taken = conn.execute(
+            "UPDATE runs SET status = 'running' WHERE id = ? AND status = 'completed'", (run.id,)
+        ).rowcount
+        if not taken:
+            conn.rollback()
+            raise HTTPException(status_code=409, detail="The review is already being extended")
+        append_event(  # commits both
+            conn,
+            run.id,
+            EventType.PAPERS_ADDED,
+            payload=PapersAddedPayload(titles=titles).model_dump(mode="json"),
+        )
+        assert grower is not None
+        request.app.state.runs[run.id] = handle
+        handle.task = asyncio.create_task(grower(run.id, growth, settings, handle))
+        return summary(request, run.id)
+
+    @api.post("/runs/{run_id}/papers", status_code=202)
+    async def add_papers(run_id: str, body: PapersAdd, request: Request) -> RunSummary:
+        """Read more papers for a finished review, then write it again (CL-46)."""
+        run = growable(run_id, request)
+        try:
+            links = [url for url, _ in pinned_sources(body.links)]
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        ids = list(dict.fromkeys(body.paper_ids))
+        return start_growth(run, grow.Growth(paper_ids=ids, links=links), request)
+
+    @api.post("/runs/{run_id}/papers/file", status_code=202)
+    async def add_paper_file(
+        run_id: str,
+        request: Request,
+        name: str = Query(default="paper.pdf", max_length=300),
+        title: str = Query(default="", max_length=500),
+        paper_id: str | None = Query(default=None, max_length=40),
+    ) -> RunSummary:
+        """The same for a PDF, sent as the request body. Its text is stored, the file is not."""
+        run = growable(run_id, request)
+        asking = request.app.state.asking
+        asking.add(run_id)
+        try:
+            body = bytearray()
+            async for piece in request.stream():
+                body += piece
+                if len(body) > MAX_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="The file is larger than 25 MB")
+            if b"%PDF-" not in body[:1024]:
+                raise HTTPException(status_code=422, detail="Only PDF files can be read")
+            try:
+                text, _ = await clean_pdf_isolated(bytes(body), settings.thresholds.paper_char_cap)
+            except UnreadablePdf as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail="This PDF could not be read; it may be damaged or locked",
+                ) from exc
+            blocks = from_plain(text)
+            if sum(len(t.split()) for _, t in blocks) < grow.MIN_UPLOAD_WORDS:
+                raise HTTPException(
+                    status_code=422,
+                    detail="No text was found in this PDF; a scan has to be made searchable first",
+                )
+            upload = grow.Upload(
+                name=name, title=" ".join(title.split()), blocks=blocks, paper_id=paper_id
+            )
+        finally:
+            asking.discard(run_id)
+        return start_growth(run, grow.Growth(upload=upload), request)
+
     @api.post("/runs/{run_id}/stop", status_code=202)
     def stop_run(run_id: str, request: Request) -> RunSummary:
-        conn = request.app.state.db
-        run = require_run(conn, run_id)
-        require_owner(run, request)
+        run = own_run(request, run_id)
         handle = request.app.state.runs.get(run_id)
         live = handle is not None and handle.task is not None and not handle.task.done()
         if not (run.status == "running" or (run.status == "queued" and live)):
@@ -536,7 +800,7 @@ def create_app(
         request: Request,
         after: int = Query(default=0, ge=0),
     ) -> StreamingResponse:
-        require_run(request.app.state.db, run_id)
+        own_run(request, run_id)
         header = request.headers.get("last-event-id", "")
         start = max(after, int(header) if header.isdigit() else 0)
         return StreamingResponse(
@@ -570,6 +834,16 @@ def _mount_frontend(app: FastAPI, api_prefix: str) -> None:
         return FileResponse(index)
 
 
+def _went_on(conn: sqlite3.Connection, ended: Event) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM events WHERE run_id = ? AND id > ? AND type = ? LIMIT 1",
+            (ended.run_id, ended.id, EventType.PAPERS_ADDED.value),
+        ).fetchone()
+        is not None
+    )
+
+
 async def _event_stream(
     request: Request, settings: Settings, run_id: str, after: int
 ) -> AsyncIterator[str]:
@@ -591,6 +865,8 @@ async def _event_stream(
                 last, idle = ev.id, 0.0
                 if ev.type is EventType.QUESTION_ANSWERED:
                     continue  # the owner's own questions; read through /questions (CL-44)
+                if ev.type in TERMINAL_EVENTS and _went_on(conn, ev):
+                    continue  # it was not the end: papers were added afterwards (CL-46)
                 yield f"id: {ev.id}\ndata: {ev.model_dump_json()}\n\n"
                 if ev.type in TERMINAL_EVENTS:
                     return

@@ -8,6 +8,7 @@ import type { ResearchType, Scope } from "@contracts/types";
 export interface DigDeeperDraft {
   question: string;
   scope: Scope;
+  /** Empty when the question comes from all research rather than one run. */
   fromRunId: string;
   /** A gap in a literature review is followed up in papers again. */
   researchType?: ResearchType;

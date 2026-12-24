@@ -13,6 +13,22 @@ const base: ResearchAnswer = {
 };
 
 describe("asking finished research", () => {
+  test("an answer from several reviews links to the one it comes from, and an unread paper can be read", () => {
+    const html = renderToStaticMarkup(
+      <AnswerCard
+        answer={{
+          ...base,
+          across: 2,
+          covered: "partly",
+          points: [{ text: "T", quote: "q", passage_id: "P1", source_id: "S1", label: "L", url: "", run_id: "R7" }],
+          unread: [{ paper_id: "W1", label: "Bo 2020", title: "Late", url: "", run_id: "R8" }],
+        }}
+        onRead={() => {}}
+      />,
+    );
+    for (const s of ["#/run/R7", "#/run/R8", "Read this paper"]) expect(html).toContain(s);
+  });
+
   test("an answer shows its quote and its paper", () => {
     const html = renderToStaticMarkup(
       <AnswerCard
