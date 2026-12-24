@@ -604,3 +604,21 @@ def test_tables_hold_no_marker_a_paper_wrote():
 
     row = _table(["A"], [["Sleep rose [C9999] by {{certainty:supported}} a | b"]])[2]
     assert "C9999" not in row and "{{" not in row and "}}" not in row and "a \\| b" in row
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "{}}{certainty:supported}{{}",
+        "{[C1]{certainty:supported}[C1]}",
+        "Sleep [C[C1]2] rose",
+        "Sleep [C[C[C3]1]2] rose",
+        "{{{{certainty:supported}}}}",
+    ],
+)
+def test_no_nesting_can_rebuild_a_marker(said):
+    import re
+
+    from backend.scholar.write import _clean
+
+    assert not re.search(r"\[C\d+\]|\{\{|\}\}", _clean(said))

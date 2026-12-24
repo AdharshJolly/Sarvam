@@ -340,8 +340,12 @@ def soften(report: VerifiedReport, paper: dict[str, Paper]) -> VerifiedReport:
 
 
 def _clean(text: str) -> str:
-    """Words from a paper or its index record, without anything that reads as our own markers."""
-    return _sentence(re.sub(r"\{\{|\}\}", "", text))
+    """Outside words (a paper's, an index's, the model's) without anything that reads as one of our
+    own markers. Repeated until nothing changes, so no removal can put a new marker together."""
+    text = text.translate({ord("{"): "(", ord("}"): ")"})
+    while (cleaned := _sentence(text)) != text:
+        text = cleaned
+    return text
 
 
 def _table(head: list[str], rows: list[list[str]]) -> list[str]:
@@ -358,7 +362,7 @@ def _caveat(text: str) -> str:
     for noun in ("challenge", "open conflict"):
         text = re.sub(rf"^1 of 1 {noun}\(s\)|^1 {noun}\(s\)", lambda m: m[0][:-3], text)
         text = text.replace(f"{noun}(s)", f"{noun}s", 1)
-    return _sentence(text.replace("ritical slot(s)", "ritical points", 1))
+    return _clean(text.replace("ritical slot(s)", "ritical points", 1))
 
 
 def _plural(n: int, one: str, many: str) -> str:
@@ -372,11 +376,11 @@ def method_lines(review: Review, run: Run) -> list[str]:
     used = list(dict.fromkeys(names.get(s.provider, s.provider) for s in review.searches))
     lines = []
     if p:
-        lines.append(f"- Review question: {_sentence(p.review_question)}")
+        lines.append(f"- Review question: {_clean(p.review_question)}")
         if p.include:
-            lines.append(f"- Included: {_sentence('; '.join(p.include))}")
+            lines.append(f"- Included: {_clean('; '.join(p.include))}")
         if p.exclude:
-            lines.append(f"- Excluded: {_sentence('; '.join(p.exclude))}")
+            lines.append(f"- Excluded: {_clean('; '.join(p.exclude))}")
         if p.year_from or p.year_to:
             lines.append(f"- Publication years: {p.year_from or 'any'} to {p.year_to or 'today'}")
     when = run.started_at.date().isoformat()
@@ -463,11 +467,11 @@ def render_review(
     dims = repo.list_dimensions(conn, run.id)
     slots = {s.id: s for s in repo.list_slots(conn, run.id)}
     dim_name = {d.id: d.name for d in dims}
-    lines = [f"# {_sentence(run.question)}", ""]
+    lines = [f"# {_clean(run.question)}", ""]
     if report.bottom_line:
-        lines += ["## Answer", "", _sentence(report.bottom_line), ""]
+        lines += ["## Answer", "", _clean(report.bottom_line), ""]
     lines += ["## Summary of the evidence", ""]
-    lines += [_sentence(report.decision_summary) or "No summary was produced.", ""]
+    lines += [_clean(report.decision_summary) or "No summary was produced.", ""]
     verdict = entry("final_state", decision.state.value)
     stop = entry("termination_reason", decision.termination_reason.value)
     lines += [f"**{verdict.label}.** {verdict.meaning}", ""]
@@ -478,14 +482,14 @@ def render_review(
     lines += ["## What the studies show", ""]
     sections = {s.dimension_id: s for s in report.sections}
     for d in dims:
-        lines.append(f"### {_sentence(d.name)}")
+        lines.append(f"### {_clean(d.name)}")
         section = sections.get(d.id)
         if section is None or not section.findings:
             lines += ["- No study with a usable result was found for this part.", ""]
             continue
         for f in section.findings:
             marks = " ".join(f"[{i}]" for i in f.claim_ids)
-            lines.append(f"- {_sentence(f.text)} {marks} {{{{certainty:{f.certainty.value}}}}}")
+            lines.append(f"- {_clean(f.text)} {marks} {{{{certainty:{f.certainty.value}}}}}")
         lines.append("")
 
     lines += ["## Strength of the evidence", ""]
@@ -513,7 +517,7 @@ def render_review(
     for s in split:
         statement = review.protocol.propositions.get(s.slot_id) if review.protocol else None
         lines.append(
-            f"- {_sentence(statement or slots[s.slot_id].name).rstrip('.')}: "
+            f"- {_clean(statement or slots[s.slot_id].name).rstrip('.')}: "
             f"{directions(s.model_dump())}."
         )
         sides = (
@@ -533,16 +537,16 @@ def render_review(
 
     if report.open_questions:
         lines += ["## Gaps in the research", ""]
-        lines += [f"- {_sentence(q)}" for q in report.open_questions] + [""]
+        lines += [f"- {_clean(q)}" for q in report.open_questions] + [""]
 
     lines += ["## What could change this answer", ""]
     challenges = repo.list_challenges(conn, run.id)
     for ch in challenges:
         key = ch.outcome.value if ch.outcome else CHALLENGE_PENDING
-        change = f" It would change the conclusion if: {_sentence(ch.would_change_if)}"
+        change = f" It would change the conclusion if: {_clean(ch.would_change_if)}"
         lines.append(
             f"- Attack ({entry('challenge_outcome', key).label.lower()}): "
-            f"{_sentence(ch.attack).rstrip('.')}.{change if ch.would_change_if else ''}"
+            f"{_clean(ch.attack).rstrip('.')}.{change if ch.would_change_if else ''}"
         )
     if not challenges:
         lines.append(
@@ -587,13 +591,14 @@ def render_review(
         lines.append("- No study is cited because no finding survived the checks.")
     lines.append("")
     if degraded:
-        lines += [f"Narrative writer unavailable: {_sentence(degraded)}", ""]
+        lines += [f"Narrative writer unavailable: {_clean(degraded)}", ""]
     return "\n".join(lines)
 
 
 def _plain_line(text: str) -> str:
     """A reference on one line, without anything that reads as a citation marker."""
-    return re.sub(r"\[(C\d+)\]", r"(\1)", " ".join(text.split()))
+    text = " ".join(text.split()).translate({ord("{"): "(", ord("}"): ")"})
+    return re.sub(r"\[(C\d+)\]", r"(\1)", text)
 
 
 def _cited_ids(report: VerifiedReport, paper: dict[str, Paper]) -> set[str]:
