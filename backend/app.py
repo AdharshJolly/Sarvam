@@ -118,7 +118,7 @@ def create_app(
     )
     app.state.settings = settings
     app.state.runs = {}  # run id -> RunHandle
-    app.state.asking = set()  # run ids with a question being answered
+    app.state.asking = set()  # run and user ids with a question being answered
 
     app.add_middleware(
         CORSMiddleware,
@@ -494,12 +494,14 @@ def create_app(
         caller = get_current_user(request)
         if caller is not None:
             require_quota(conn, caller.id)
-        elif len(ask.list_answers(conn, run_id)) >= ask.ANONYMOUS_QUESTIONS:
+        elif ask.anonymous_attempts(conn, run_id) >= ask.ANONYMOUS_QUESTIONS:
             raise HTTPException(status_code=403, detail="Sign in to ask more about this research")
         asking = request.app.state.asking
-        if run_id in asking:
+        # One at a time per run and per person, so that the quota is checked against settled costs.
+        busy = {run_id} | ({caller.id} if caller else set())
+        if busy & asking:
             raise HTTPException(status_code=409, detail="The previous question is being answered")
-        asking.add(run_id)
+        asking.update(busy)
         try:
             return await ask.answer(
                 conn, run, question, settings, llm=ask_llm, asked_by=caller.id if caller else None
@@ -514,7 +516,7 @@ def create_app(
                 status_code=503, detail=f"The question could not be answered: {exc.message}"
             ) from exc
         finally:
-            asking.discard(run_id)
+            asking.difference_update(busy)
 
     @api.post("/runs/{run_id}/stop", status_code=202)
     def stop_run(run_id: str, request: Request) -> RunSummary:

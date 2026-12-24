@@ -34,6 +34,7 @@ from contracts.llm import AskDraft, VerdictBatchV2
 from contracts.models import (
     AnswerPoint,
     Budget,
+    BudgetUsage,
     Mode,
     Paper,
     Passage,
@@ -317,6 +318,15 @@ def list_answers(
     return out[::-1]
 
 
+def anonymous_attempts(conn: sqlite3.Connection, run_id: str) -> int:
+    """Questions put to a run by nobody signed in, answered or not: each one cost something."""
+    return conn.execute(
+        "SELECT COUNT(*) FROM events WHERE run_id = ? AND type = ?"
+        " AND json_extract(payload_json, '$.asked_by') IS NULL",
+        (run_id, EventType.QUESTION_ANSWERED.value),
+    ).fetchone()[0]
+
+
 def _gateway(run: Run, settings: Settings, llm: Any) -> ToolGateway:
     # The reserve that `quality_v2` keeps for writing a report has no use here.
     plain = settings.thresholds.model_copy(update={"quality_v2": False, "trusted_sources": False})
@@ -482,17 +492,38 @@ async def answer(
     finally:
         if result or failed:
             usage = gateway.usage() if gateway else None
-            append_event(
-                conn,
-                run.id,
-                EventType.QUESTION_ANSWERED,
-                payload=QuestionAnsweredPayload(
-                    question=question,
-                    asked_by=asked_by,
-                    answer=result,
-                    failure=failed.failure if failed else None,
-                    message=failed.message if failed else "",
-                ).model_dump(mode="json"),
-                tokens=usage.tokens if usage else None,
-                cost_usd=usage.cost_usd if usage and usage.cost_known else None,
+            payload = QuestionAnsweredPayload(
+                question=question,
+                asked_by=asked_by,
+                answer=result,
+                failure=failed.failure if failed else None,
+                message=failed.message if failed else "",
             )
+            _record(conn, run, payload, usage)
+
+
+def _record(
+    conn: sqlite3.Connection, run: Run, payload: QuestionAnsweredPayload, usage: BudgetUsage | None
+) -> None:
+    """Store the outcome. An account deleted while its question was being answered leaves only the
+    cost: the check and the write are one transaction, so a deletion cannot fall between them."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        owner = conn.execute("SELECT user_id FROM runs WHERE id = ?", (run.id,)).fetchone()
+        known = (
+            payload.asked_by is None
+            or conn.execute("SELECT 1 FROM users WHERE id = ?", (payload.asked_by,)).fetchone()
+        )
+        if not known or owner["user_id"] != run.user_id:
+            payload = QuestionAnsweredPayload(question="", message="account deleted")
+        append_event(
+            conn,
+            run.id,
+            EventType.QUESTION_ANSWERED,
+            payload=payload.model_dump(mode="json"),
+            tokens=usage.tokens if usage else None,
+            cost_usd=usage.cost_usd if usage and usage.cost_known else None,
+        )
+    except BaseException:
+        conn.rollback()
+        raise

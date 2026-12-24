@@ -10,7 +10,9 @@ from fastapi.testclient import TestClient
 
 from backend import ask
 from backend.app import create_app
+from backend.auth import delete_user_account
 from backend.gateway import GatewayError
+from backend.store.db import connect
 from contracts.models import FailureType
 from tests.support.fakes import FakeLLM
 from tests.support.library import INJECTION, RETRACTED_LINE, library_deps
@@ -291,6 +293,52 @@ def test_a_question_about_an_unowned_run_counts_for_who_asked(client, run, monke
     monkeypatch.setattr(ask, "ANONYMOUS_QUESTIONS", 0)
     assert client.post(url, json=body).status_code == 403
     assert client.post(url, json=body, headers=mine).status_code == 201
+
+
+def sign_up(client, mail: str) -> tuple[str, dict]:
+    made = client.post(
+        "/api/auth/register",
+        json={"email": mail, "password": "secret-pass", "display_name": "A"},
+    ).json()
+    return made["user"]["id"], {"Authorization": f"Bearer {made['token']}"}
+
+
+def test_failed_questions_count_towards_the_anonymous_limit(client, run, monkeypatch):
+    done = ask.anonymous_attempts(client.app.state.db, run.id)
+    monkeypatch.setattr(ask, "ANONYMOUS_QUESTIONS", done + 1)
+    model.use(GatewayError(FailureType.RATE_LIMITED, "busy"))
+    assert put(client, run).status_code == 503
+    assert put(client, run).status_code == 403
+
+
+def test_a_person_asks_one_question_at_a_time_across_runs(client, run):
+    uid, mine = sign_up(client, "parallel@example.org")
+    url = f"/api/runs/{run.id}/questions"
+    model.use(honest)
+    client.app.state.asking.add(uid)  # as while a question about another run is being answered
+    assert client.post(url, json={"question": SLEEP}, headers=mine).status_code == 409
+    client.app.state.asking.discard(uid)
+    assert client.post(url, json={"question": SLEEP}, headers=mine).status_code == 201
+    assert not client.app.state.asking
+
+
+def test_an_account_deleted_while_its_question_runs_leaves_no_text(client, run):
+    uid, mine = sign_up(client, "leaving@example.org")
+
+    def leaves(messages):
+        conn = connect(client.app.state.settings.db_path)
+        delete_user_account(conn, uid)
+        conn.close()
+        return honest(messages)
+
+    model.use(leaves)
+    url, secret = f"/api/runs/{run.id}/questions", "How many more minutes did my own pupils sleep?"
+    assert client.post(url, json={"question": secret}, headers=mine).status_code == 201
+    rows = client.app.state.db.execute(
+        "SELECT payload_json, cost_usd FROM events WHERE type='question.answered' ORDER BY id"
+    ).fetchall()
+    assert not any(secret in r[0] or uid in r[0] for r in rows)
+    assert rows[-1]["cost_usd"] == pytest.approx(0.002)  # what it cost stays on record
 
 
 def test_a_finished_run_still_streams_to_its_end(client, run):
