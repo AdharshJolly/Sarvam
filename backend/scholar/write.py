@@ -283,6 +283,14 @@ def _table(head: list[str], rows: list[list[str]]) -> list[str]:
     return out + ["| " + " | ".join(_cell(c) or "-" for c in row) + " |" for row in rows] + [""]
 
 
+def _caveat(text: str) -> str:
+    """The stop policy writes "1 challenge(s)"; only its own phrases are changed here."""
+    for noun in ("challenge", "open conflict"):
+        text = re.sub(rf"^1 of 1 {noun}\(s\)|^1 {noun}\(s\)", lambda m: m[0][:-3], text)
+        text = text.replace(f"{noun}(s)", f"{noun}s", 1)
+    return _sentence(text.replace("ritical slot(s)", "ritical points", 1))
+
+
 def _plural(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
@@ -395,7 +403,7 @@ def render_review(
     lines += [f"**{verdict.label}.** {verdict.meaning}", ""]
     lines += [f"Why the research stopped: {stop.label}. {stop.meaning}", ""]
     if decision.caveats:
-        lines += [f"- {_sentence(c)}" for c in decision.caveats] + [""]
+        lines += [f"- {_caveat(c)}" for c in decision.caveats] + [""]
 
     lines += ["## What the studies show", ""]
     sections = {s.dimension_id: s for s in report.sections}

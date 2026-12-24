@@ -55,12 +55,12 @@ def readable(conn: sqlite3.Connection, run_id: str, markdown: str, labels: dict[
         names = dict.fromkeys(n for i in re.findall(r"C\d+", m[0]) if (n := label(i)))
         return f"({'; '.join(names)})" if names else ""
 
-    # These lines name the studies in words already.
-    text = re.sub(
-        r"^(- (?:For|Against|No effect): .*?)(?: \[C\d+\])+$", r"\1", markdown, flags=re.M
-    )
-    text = re.sub(
-        r"(\d*)( ?)(\w+)\(s\)", lambda m: f"{m[1]}{m[2]}{m[3]}{'' if m[1] == '1' else 's'}", text
+    # These lines name the studies in words already, so the markers after them go.
+    text = "\n".join(
+        line.split(" [C", 1)[0]
+        if line.startswith(("- For: ", "- Against: ", "- No effect: "))
+        else line
+        for line in markdown.split("\n")
     )
     text = re.sub(r"\[C\d+\](?:\s*\[C\d+\])*", cite, text)
     text = re.sub(r"\s*\{\{certainty:([^}]*)\}\}", lambda m: CERTAINTY_WORDS.get(m[1], ""), text)

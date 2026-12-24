@@ -462,3 +462,32 @@ def test_records_survive_storage():
     r = rec(refs=["W1"], routes=["https://x"])
     assert PaperRecord(**json.loads(json.dumps(r.__dict__))) == r
     assert replace(r, year=1).year == 1
+
+
+def test_hostile_text_does_not_slow_the_exports_or_the_index_parser():
+    from time import perf_counter
+
+    from backend.gateway.scholar import plain
+    from backend.scholar.write import _caveat
+
+    began = perf_counter()
+    for piece in ("<jats:", "<p", "</a", "<", "1", "a "):
+        plain(piece * 20_000)
+        _caveat(piece * 20_000)
+    assert perf_counter() - began < 5
+
+
+def test_caveats_read_naturally_and_leave_names_alone():
+    from backend.scholar.write import _caveat
+
+    assert _caveat("1 of 1 challenge(s) could not be settled either way.").startswith(
+        "1 of 1 challenge could"
+    )
+    assert _caveat("1 of 3 challenge(s) could not be settled either way.").startswith(
+        "1 of 3 challenges could"
+    )
+    assert _caveat("1 open conflict(s) between claims.") == "1 open conflict between claims."
+    assert (
+        _caveat("Critical slot(s) with limited evidence: Dose(s) used.")
+        == "Critical points with limited evidence: Dose(s) used."
+    )

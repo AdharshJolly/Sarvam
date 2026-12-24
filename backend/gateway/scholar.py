@@ -119,8 +119,8 @@ def plain(text: str | None) -> str:
     """Index text without markup: titles and abstracts arrive with HTML or JATS tags in them."""
     if not text:
         return ""
-    text = re.sub(r"<(?:/?(?:p|title|sec|h\d|br)|jats:[^>]*)[^>]*>", " ", text, flags=re.I)
-    return " ".join(html.unescape(re.sub(r"</?[a-zA-Z][^>]*>", "", text)).split())
+    text = re.sub(r"<(?:/?(?:p|title|sec|h\d|br)|jats:)[^<>]*>", " ", text, flags=re.I)
+    return " ".join(html.unescape(re.sub(r"</?[a-zA-Z][^<>]*>", "", text)).split())
 
 
 def _int(value: Any) -> int | None:
