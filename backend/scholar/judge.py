@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 from backend.intel.coverage import CellResult
 from backend.intel.origins import OriginResult, jaccard, shingles
-from backend.scholar.identify import family, fold
+from backend.scholar.identify import family, fold, title_words
 from backend.store import papers as shelf_store
 from backend.store import repo
 from backend.store.papers import StoredPaper
@@ -83,6 +83,12 @@ def share_authors(a: Paper, b: Paper) -> bool:
     return both >= 2 and both >= 0.5 * min(len(pa), len(pb))
 
 
+def _same_title(a: str, b: str) -> bool:
+    """One title is the other, give or take a subtitle. Reviews appear in two places this way."""
+    short, long = sorted((title_words(a), title_words(b)), key=len)
+    return len(short) >= 6 and long[: len(short)] == short
+
+
 def _data_key(paper: Paper) -> str | None:
     named = paper.card.data_source if paper.card else None
     return " ".join(re.findall(r"\w+", fold(named.value))) or None if named else None
@@ -145,6 +151,8 @@ def _linked(a: _Seen, b: _Seen) -> tuple[OriginMethod, str] | None:
         return OriginMethod.SHARED_NUMBER, f"same registered trial {sorted(common)[0]}"
     if a.text and b.text and jaccard(a.text, b.text) >= SAME_TEXT:
         return OriginMethod.NEAR_DUPLICATE, "same abstract"
+    if share_authors(pa, pb) and _same_title(pa.title, pb.title):
+        return OriginMethod.NEAR_DUPLICATE, "same study published twice"
     if share_authors(pa, pb) and (key := _data_key(pa)) and key == _data_key(pb):
         return OriginMethod.ATTRIBUTION, "same authors and data"
     return None
@@ -251,12 +259,23 @@ def _count(n: int, word: str) -> str:
     return f"1 {one.replace('studies', 'study').replace('papers', 'paper') or word}"
 
 
+_WEAKER = re.compile(
+    r"non-?\s?randomi[sz]ed|observational|before[- ]and[- ]after|interrupted time"
+    r"|quasi-?\s?experiment|cohort|cross-?\s?sectional",
+    re.I,
+)
+
+
 def _covers_trials(review: Paper) -> bool:
-    """A review is worth what the studies in it are worth; its own words must name trials."""
+    """A review is worth what the studies in it are worth: its own words must name trials, and
+    must not say that weaker designs were let in beside them."""
     card = review.card
     said = [f.value for f in (card.aim, card.sample, card.method, card.result) if f] if card else []
     said += [f.quote for f in (card.aim, card.sample, card.method) if f] if card else []
-    return bool(re.search(r"randomi[sz]ed|\bRCTs?\b", " ".join([review.title, *said]), re.I))
+    text = " ".join([review.title, *said])
+    if _WEAKER.search(text):
+        return False
+    return bool(re.search(r"\brandomi[sz]ed|\bRCTs?\b", text, re.I))
 
 
 def rate(slot_id: str, studies: list[Study]) -> EvidenceStrength:
@@ -282,7 +301,11 @@ def rate(slot_id: str, studies: list[Study]) -> EvidenceStrength:
     if (
         reviews
         and not designs[StudyDesign.RANDOMISED_TRIAL]
-        and not any(_covers_trials(s.lead) for s in studies)
+        and not any(
+            _covers_trials(s.lead)
+            for s in studies
+            if s.lead.design is StudyDesign.SYSTEMATIC_REVIEW
+        )
     ):
         level = 3
         reasons.append("Started at moderate: it is not clear that the review covers trials.")
@@ -298,6 +321,9 @@ def rate(slot_id: str, studies: list[Study]) -> EvidenceStrength:
     if not any(s.full_text for s in studies):
         level = min(level - 1, 2)
         reasons.append("Marked down: only abstracts could be read.")
+    elif level > 3 and 2 * sum(s.full_text for s in studies) < n:
+        level = 3
+        reasons.append("Held at moderate: most of the studies could be read only as abstracts.")
     if disputed(ways):
         level -= 1
         reasons.append(f"Marked down: the studies disagree ({directions(ways)}).")
@@ -334,9 +360,10 @@ def _shared_authors(studies: list[Study]) -> int:
 
 
 def disputed(ways: dict[str, int]) -> bool:
-    """A real disagreement: at least a quarter of the studies that take a side point another way."""
+    """A real disagreement: at least a quarter of the studies that tested it point another way,
+    or both ways."""
     sides = [ways["studies_for"], ways["studies_against"], ways["studies_no_effect"]]
-    total = sum(sides)
+    total = sum(sides) + ways.get("studies_mixed", 0)
     return total >= 2 and total - max(sides) >= max(1, 0.25 * total)
 
 
@@ -366,7 +393,7 @@ def cells(conn: sqlite3.Connection, run_id: str) -> list[CellResult]:
         studies = found.get(slot.id, [])
         s = rate(slot.id, studies)
         claims = sum(len(x.claim_ids) for x in studies)
-        ways = s.model_dump(include={"studies_for", "studies_against", "studies_no_effect"})
+        ways = s.model_dump()
         enough = s.studies >= slot.min_independent or any(
             x.lead.design is StudyDesign.SYSTEMATIC_REVIEW for x in studies
         )
@@ -375,7 +402,7 @@ def cells(conn: sqlite3.Connection, run_id: str) -> list[CellResult]:
             state, reason = CoverageState.RED, "No study with a usable result was found."
         elif split:
             state = CoverageState.AMBER
-            reason = f"The studies disagree: {directions({**ways, 'studies_mixed': 0})}."
+            reason = f"The studies disagree: {directions(ways)}."
         elif enough and s.strength in (Strength.HIGH, Strength.MODERATE):
             state = CoverageState.GREEN
             reason = f"{_count(s.studies, 'study')}, {s.strength.value} strength."

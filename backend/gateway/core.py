@@ -367,7 +367,8 @@ class ToolGateway:
             return {"records": [asdict(r) for r in found]}
 
         key = {"provider": provider, "op": op, "value": value, "limit": limit, "years": list(years)}
-        for wait in (*SCHOLAR_BACKOFF_SECONDS, None):
+        waits = () if op == "meaning" else SCHOLAR_BACKOFF_SECONDS  # asking again adds load
+        for wait in (*waits, None):
             try:
                 raw = await self._record("scholar", key, live)
                 return [PaperRecord(**r) for r in raw["records"]]

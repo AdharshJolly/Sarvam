@@ -28,14 +28,13 @@ from contracts.events import (
     PhaseEnteredPayload,
 )
 from contracts.llm import (
-    PaperVerdictBatch,
-    PaperVerdictOut,
+    PaperStanceBatch,
     VerdictBatch,
     VerdictBatchV2,
     VerdictOut,
     VerdictOutV2,
 )
-from contracts.models import Claim, FailureType, Passage, Phase, Verdict
+from contracts.models import Claim, FailureType, Passage, Phase, Stance, Verdict
 
 BATCH_SIZE = 5  # batch about 5 pairs per call
 MAX_CALLS_PER_BATCH = 2  # the call itself, plus one for pairs the model skipped
@@ -107,6 +106,17 @@ def apply_relevance(v: VerdictOutV2) -> tuple[Verdict, str]:
     return v.verdict, why
 
 
+def agreed_stance(reader: Stance | None, judge: Stance | None) -> Stance | None:
+    """Which way a result points decides whether studies agree, so two readers have to see it the
+    same way. Null and contrary results are not lost over which of the two they are."""
+    if reader is None or reader == judge:
+        return judge
+    pair = {reader, judge}
+    if pair == {Stance.AGAINST, Stance.NO_EFFECT}:
+        return Stance.NO_EFFECT
+    return Stance.MIXED if Stance.MIXED in pair and judge is not None else None
+
+
 def _pairs(conn: sqlite3.Connection, claims: list[Claim]) -> list[Pair]:
     out: list[Pair] = []
     for claim in claims:
@@ -145,6 +155,7 @@ async def run_verify(
     v2 = settings.thresholds.quality_v2 if hasattr(settings, "thresholds") else False
     question = place = ""
     needed: dict[str, str] = {}
+    stances: dict[str, Stance | None] = {}
     protocol = papers.get_protocol(conn, run_id)  # academic runs only (CL-41)
     if v2 and (run := repo.get_run(conn, run_id)) is not None:
         question = run.question
@@ -158,11 +169,8 @@ async def run_verify(
         else:
             label, rationale = verdict.verdict, verdict.rationale.strip()
         repo.record_verdict(conn, pair.claim.id, label, rationale)
-        if isinstance(verdict, PaperVerdictOut):
-            # Which way a result points decides whether studies agree, so two readers must see it
-            # the same way; when they do not, the result takes no side.
-            said = pair.claim.stance
-            agreed = verdict.stance if said in (None, verdict.stance) else None
+        if pair.claim.id in stances:
+            agreed = agreed_stance(pair.claim.stance, stances[pair.claim.id])
             repo.set_claim_stance(conn, pair.claim.id, agreed)
         em.emit(
             EventType.CLAIM_VERIFIED,
@@ -171,6 +179,28 @@ async def run_verify(
             metrics=metrics,
         )
         stored += 1
+
+    async def take_sides(judged: list[tuple[Pair, VerdictOut, CallMetrics | None]]) -> None:
+        """Which way each accepted result points. Asked only after the claims were judged against
+        their passages: a judge shown both at once threw out true results for contradicting the
+        statement under test. When this call fails the reader's own answer stands."""
+        rows = [
+            (pair.claim, statement)
+            for pair, verdict, _ in judged
+            if verdict.verdict in (Verdict.SUPPORTS, Verdict.PARTIAL)
+            and (statement := protocol.propositions.get(pair.claim.slot_id, ""))
+        ]
+        if not rows:
+            return
+        payload = {
+            "pairs": [{"claim_id": c.id, "statement": statement} for c, statement in rows],
+            "untrusted": [{"id": c.id, "text": c.text} for c, _ in rows],
+        }
+        res = await gateway.llm(LLMRole.VERIFIER, "paper_stance.v1", PaperStanceBatch, payload)
+        asked = {c.id for c, _ in rows}
+        for s in res.value.stances:
+            if s.claim_id in asked:
+                stances.setdefault(s.claim_id, s.stance)
 
     async def one(
         batch: list[Pair],
@@ -182,11 +212,11 @@ async def run_verify(
         for _ in range(MAX_CALLS_PER_BATCH):
             try:
                 if protocol is not None:
-                    payload = build_payload_v2(pending, question, place, needed)
-                    for row, pair in zip(payload["pairs"], pending, strict=True):
-                        row["statement"] = protocol.propositions.get(pair.claim.slot_id, "")
                     res = await gateway.llm(
-                        LLMRole.VERIFIER, "paper_verifier.v1", PaperVerdictBatch, payload
+                        LLMRole.VERIFIER,
+                        "paper_verifier.v1",
+                        VerdictBatchV2,
+                        build_payload_v2(pending, question, place, needed),
                     )
                 elif v2:
                     res = await gateway.llm(
@@ -214,6 +244,14 @@ async def run_verify(
             pending = [p for p in pending if p.key not in got]
             if not pending:
                 break
+        if protocol is not None:
+            try:
+                await take_sides(judged)
+            except BudgetExceeded as exc:
+                return judged, exc
+            except GatewayError as exc:
+                if exc.failure not in (FailureType.STEP_FAILED, FailureType.RATE_LIMITED):
+                    return judged, exc
         return judged, None
 
     for judged, error in await asyncio.gather(*(one(b) for b in batches)):

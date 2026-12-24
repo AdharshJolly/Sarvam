@@ -29,8 +29,8 @@ Write:
    - `name`: short and unique. `description`: what a good study would report.
    - `critical`: true when the question cannot be answered without it. At least 3 slots are critical.
    - `proposition`: one neutral, testable sentence a study's result can support or contradict, for example
-     "Later school start times increase the sleep duration of adolescents". Use "" for slots that only
-     describe something.
+     "Later school start times increase the sleep duration of adolescents". One outcome per
+     sentence, never two joined by "or" or "and". Use "" for slots that only describe something.
    - `attributes`: snake_case names of the measured quantities worth comparing, or an empty list.
    - `queries`: exactly TWO.
      The first is a KEYWORD query of 2 to 5 words for an index that requires every word: only the core

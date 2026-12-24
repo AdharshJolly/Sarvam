@@ -10,13 +10,14 @@ import hashlib
 import json
 import re
 import sqlite3
+from contextlib import nullcontext
 from pathlib import Path
 
 from backend.gateway import BudgetExceeded, CallMetrics, GatewayError
 from backend.gateway.core import ToolGateway
 from backend.gateway.fetch import FetchResult
 from backend.gateway.llm import LLMRole
-from backend.gateway.scholar import full_text_xml
+from backend.gateway.scholar import archive_xml, full_text_xml
 from backend.pipeline.claims import quote_in_passage, validate_draft
 from backend.pipeline.dates import lost_hedge
 from backend.pipeline.discover import canonicalize_url
@@ -82,6 +83,11 @@ _REVIEW = re.compile(
     re.I,
 )
 _RANDOMISED = re.compile(r"\brandomi[sz](ed|ation|ly)\b|\brandom(ly)?\s+(assign|allocat)", re.I)
+_WAS_RANDOMISED = re.compile(
+    r"\b(in|:) an? ((cluster|parallel|crossover)[- ])?randomi[sz]ed (controlled |clinical )?trial\b"
+    r"|\bwere (then )?randomi[sz]ed\b|\bwe randomi[sz]ed\b",
+    re.I,
+)
 _CITES = re.compile(
     r"\bet al\b|\(\s*[A-Z][\w'’-]+[^()]{0,60}\b(19|20)\d\d[a-z]?\s*[;,)]"
     r"|\[\d{1,3}([,\u2013-]\s*\d{1,3})*\]"
@@ -98,12 +104,17 @@ _SAMPLE = re.compile(
 # ---------------------------------------------------------------- ACQUIRE
 
 
+ARCHIVES = ("Europe PMC full text", "PubMed Central full text")
+ARCHIVE_AT_ONCE = 2  # asked for more at a time, Europe PMC stops answering
+
+
 def routes_for(sp: StoredPaper, limit: int) -> list[tuple[str, str]]:
     """(address, what it is), best first: marked-up text, then PDF files, then web pages."""
     p = sp.paper
     out: list[tuple[str, str]] = []
     if p.pmcid:
         out.append((full_text_xml(p.pmcid), "Europe PMC full text"))
+        out.append((archive_xml(p.pmcid), "PubMed Central full text"))
     if p.arxiv_id:
         out.append((f"https://arxiv.org/pdf/{p.arxiv_id}", "arXiv PDF"))
 
@@ -113,8 +124,8 @@ def routes_for(sp: StoredPaper, limit: int) -> list[tuple[str, str]]:
     for url in sorted(sp.routes, key=lambda u: not is_file(u)):
         if "arxiv.org/" in url and p.arxiv_id:
             continue
-        if "ncbi.nlm.nih.gov/pmc" in url or "pmc.ncbi" in url:
-            continue  # refuses automated readers; the same text comes from Europe PMC
+        if re.search(r"ncbi\.nlm\.nih\.gov/pmc|pmc\.ncbi|europepmc\.org/articles", url):
+            continue  # pages for people; programs get the same text from the addresses above
         out.append((url, "open-access PDF" if is_file(url) else "open-access page"))
     seen: set[str] = set()
     unique = []
@@ -174,6 +185,7 @@ async def run_fetch(
     )
     by_source = shelf_store.by_source(conn, run_id)
     pdf_slots = asyncio.Semaphore(PDF_WORKERS)
+    archives = asyncio.Semaphore(ARCHIVE_AT_ONCE)
     t = settings.thresholds
     stop: BudgetExceeded | None = None
 
@@ -184,7 +196,8 @@ async def run_fetch(
         page: list[Block] = []
         for url, name in routes_for(sp, t.paper_routes):
             try:
-                res = (await gateway.fetch(url)).value
+                async with archives if name in ARCHIVES else nullcontext():
+                    res = (await gateway.fetch(url)).value
             except BudgetExceeded as exc:
                 stop = stop or exc
                 why = "the page budget was used up"
@@ -320,10 +333,12 @@ def pick_passages(
     return [p for p in passages if p.id in chosen]
 
 
-def is_secondhand(quote: str, section: str | None, own_result: bool) -> bool:
+def is_secondhand(quote: str, section: str | None, own_result: bool, review: bool = False) -> bool:
     """Is this another paper's result? Either the reader says so, or the sentence cites somebody
-    and does not stand among the paper's own results."""
-    return not own_result or bool(_CITES.search(quote) and section not in ("results", "abstract"))
+    and does not stand among the paper's own results. The results of a review retell single
+    studies, so there a cited name always means somebody else's result."""
+    own_words = ("abstract",) if review else ("results", "abstract")
+    return not own_result or bool(_CITES.search(quote) and section not in own_words)
 
 
 def checked_design(design: StudyDesign, screened: StudyDesign, text: str) -> StudyDesign:
@@ -334,6 +349,8 @@ def checked_design(design: StudyDesign, screened: StudyDesign, text: str) -> Stu
         return StudyDesign.NARRATIVE_REVIEW
     if design is StudyDesign.RANDOMISED_TRIAL and not _RANDOMISED.search(text):
         return StudyDesign.EXPERIMENT
+    if design is StudyDesign.EXPERIMENT and _WAS_RANDOMISED.search(text):
+        return StudyDesign.RANDOMISED_TRIAL
     return design
 
 
@@ -569,7 +586,13 @@ async def run_read(
                 unit=draft.unit,
                 period=draft.period,
                 quote_verified=True,
-                secondhand=is_secondhand(draft.quote, passage.section, draft.own_result),
+                secondhand=is_secondhand(
+                    draft.quote,
+                    passage.section,
+                    draft.own_result,
+                    sp.paper.design
+                    in (StudyDesign.SYSTEMATIC_REVIEW, StudyDesign.NARRATIVE_REVIEW),
+                ),
                 stance=draft.stance.value if draft.stance else None,
             )
             em.emit(

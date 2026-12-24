@@ -204,9 +204,10 @@ class PaperReading(Contract):
     claims: list[PaperClaimDraft] = Field(default_factory=list)
 
 
-class PaperVerdictOut(VerdictOutV2):
+class PaperStanceOut(Contract):
+    claim_id: str
     stance: Stance | None = None
 
 
-class PaperVerdictBatch(Contract):
-    verdicts: list[PaperVerdictOut] = Field(default_factory=list)
+class PaperStanceBatch(Contract):
+    stances: list[PaperStanceOut] = Field(default_factory=list)

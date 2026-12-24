@@ -15,5 +15,5 @@ data was copied from any of them.
 The marking of evidence strength follows the idea of GRADE and the counts follow a PRISMA flow
 diagram. Sarvam is not affiliated with, or endorsed by, any of these projects or groups.
 
-Bibliographic data comes from OpenAlex (CC0), Crossref (including Retraction Watch data), Europe PMC
+Bibliographic data comes from OpenAlex (CC0), Crossref (including Retraction Watch data), Europe PMC, PubMed Central
 and arXiv. Thank you to arXiv for use of its open access interoperability.

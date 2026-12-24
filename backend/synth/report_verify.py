@@ -131,12 +131,15 @@ def verify_report(
     weak_claims: frozenset[str] | set[str] = frozenset(),
     source_years: dict[str, int] | None = None,
     disputed: frozenset[str] | set[str] = frozenset(),
+    source_numbers: dict[str, set[str]] | None = None,
 ) -> VerifiedReport:
     """Check the writer's draft against the eligible claims. Never raises on a bad sentence.
 
     `source_years` (CL-37): the year each claim's source was published. The writer is told to say
     when an old fact dates from, so that year counts as stated. `disputed`: claims in a
-    disagreement the numeric conflicts cannot see; a finding on them is contested."""
+    disagreement the numeric conflicts cannot see; a finding on them is contested.
+    `source_numbers`: other checked numbers of a claim's source, such as how many were studied."""
+    more = source_numbers or {}
     years = {cid: str(year) for cid, year in (source_years or {}).items()}
     by_id = {c.id: c for c in claims}
     dims = {d.id for d in dimensions}
@@ -146,6 +149,7 @@ def verify_report(
     for c in claims:
         all_numbers |= claim_numbers(c)
     all_numbers |= set(years.values())
+    all_numbers = all_numbers.union(*more.values())
 
     def checked(prose: str) -> str:
         kept: list[str] = []
@@ -175,7 +179,9 @@ def verify_report(
                 dropped.append(text)  # no claim id, an unknown one, or an unknown dimension
                 continue
             cited = [by_id[i] for i in ids]
-            if unsupported_numbers(text, cited, allowed | {years[i] for i in ids if i in years}):
+            known = allowed | {years[i] for i in ids if i in years}
+            known = known.union(*(more.get(i, set()) for i in ids))
+            if unsupported_numbers(text, cited, known):
                 dropped.append(text)  # a number the cited claims do not state
                 continue
             certainty = certainty_for(cited, slot_state, weak_claims)

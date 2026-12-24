@@ -40,7 +40,8 @@ QUESTION = "Should a company launch an electric scooter subscription service in 
 
 
 ACADEMIC_QUESTION = "Do later school start times improve sleep and grades in teenagers?"
-SCHOLAR_HOSTS = ["api.openalex.org", "api.crossref.org", "www.ebi.ac.uk", "export.arxiv.org"]
+SCHOLAR_HOSTS = ["api.openalex.org", "api.crossref.org", "www.ebi.ac.uk", "export.arxiv.org",
+                 "eutils.ncbi.nlm.nih.gov"]  # fmt: skip
 
 
 def hosts(settings: Settings, academic: bool = False) -> list[str]:

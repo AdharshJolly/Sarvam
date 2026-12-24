@@ -803,6 +803,7 @@ def create_gap_tasks(
         if t.kind is TaskKind.INITIAL:
             seed.setdefault(t.slot_id, t.query_text)
     made: list[tuple[str, str]] = []
+    sent = {t.query_text for t in repo.list_tasks(conn, run_id)}
     order = {CoverageState.RED: 0, CoverageState.AMBER: 1, CoverageState.GREEN: 2}
     slots = [s for s in repo.list_slots(conn, run_id) if s.id in by_slot]
     slots.sort(key=lambda s: (not s.critical, order[by_slot[s.id].state]))
@@ -816,7 +817,9 @@ def create_gap_tasks(
         head = shorter(seed.get(slot.id, slot.name))
         for extra in STRATEGIES[ladder]:
             query = f"{head} {extra}".strip()
-            if not is_tried(query, tried.get(slot.id, [])):
+            # Points with the same core words must not send the same search twice.
+            if query not in sent and not is_tried(query, tried.get(slot.id, [])):
+                sent.add(query)
                 made.append((slot.id, query))
                 break
     return [

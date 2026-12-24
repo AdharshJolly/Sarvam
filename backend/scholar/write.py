@@ -25,6 +25,8 @@ from backend.synth.report_verify import (
     VerifiedFinding,
     VerifiedReport,
     allowed_numbers,
+    numbers_in,
+    unsupported_numbers,
     verify_report,
 )
 from backend.synth.writer import (
@@ -41,10 +43,11 @@ from contracts.events import (
     ReportVerifiedPayload,
 )
 from contracts.glossary import CHALLENGE_PENDING, entry
-from contracts.llm import ReportDraft, ReportDraftV2
+from contracts.llm import ReportDraft, ReportDraftV2, ReportFindingDraft, ReportSectionDraft
 from contracts.models import (
     CertaintyLabel,
     Claim,
+    Dimension,
     Paper,
     PaperVersion,
     Phase,
@@ -263,6 +266,58 @@ async def draft_review(
     return draft, dropped, res.metrics, None
 
 
+MAX_RESTORED = 6
+
+
+def _sample_numbers(p: Paper) -> set[str]:
+    """How many were studied, from the paper's checked study details."""
+    if p.card is None:
+        return set()
+    said = f"{p.card.sample.value} {p.card.sample.quote}" if p.card.sample else ""
+    return numbers_in(f"{said} {p.card.sample_size or ''}")
+
+
+def restore_results(
+    draft: ReportDraft,
+    claims: list[Claim],
+    paper: dict[str, Paper],
+    dims: list[Dimension],
+    dim_of: dict[str, str],
+    allowed: set[str],
+) -> tuple[ReportDraft, list[str]]:
+    """A sentence with a number its studies do not state cannot stay, but the results it was about
+    must not vanish with it: each is given in its own checked words. The same goes for a part of
+    the question the writer left out. Returns the draft and the sentences replaced."""
+    by_id = {c.id: c for c in claims}
+    replaced: list[str] = []
+
+    def in_own_words(ids: list[str]) -> list[ReportFindingDraft]:
+        return [ReportFindingDraft(text=by_id[i].text, claim_ids=[i]) for i in ids[:MAX_RESTORED]]
+
+    sections = []
+    for s in draft.sections:
+        findings: list[ReportFindingDraft] = []
+        for f in s.findings:
+            ids = [i for i in dict.fromkeys(f.claim_ids) if i in by_id]
+            known = set(allowed).union(*(_sample_numbers(paper[i]) for i in ids))
+            known |= {str(paper[i].year) for i in ids}
+            if ids and unsupported_numbers(f.text, [by_id[i] for i in ids], known):
+                replaced.append(f.text)
+                findings += in_own_words(ids)
+            else:
+                findings.append(f)
+        sections.append(s.model_copy(update={"findings": findings}))
+    told = {s.dimension_id for s in sections if any(f.claim_ids for f in s.findings)}
+    for d in dims:
+        ids = [c.id for c in claims if dim_of.get(c.slot_id) == d.id]
+        if ids and d.id not in told:
+            sections = [s for s in sections if s.dimension_id != d.id]
+            sections.append(
+                ReportSectionDraft(dimension_id=d.id, heading=d.name, findings=in_own_words(ids))
+            )
+    return draft.model_copy(update={"sections": sections}), replaced
+
+
 def soften(report: VerifiedReport, paper: dict[str, Paper]) -> VerifiedReport:
     """A causal sentence that rests only on observational studies, or a finding read from abstracts
     alone, is never shown as well supported."""
@@ -452,7 +507,13 @@ def render_review(
             f"- {_sentence(statement or slots[s.slot_id].name).rstrip('.')}: "
             f"{directions(s.model_dump())}."
         )
-        for side, word in (("for", "For"), ("against", "Against"), ("no_effect", "No effect")):
+        sides = (
+            ("for", "For"),
+            ("against", "Against"),
+            ("no_effect", "No effect"),
+            ("mixed", "Mixed"),
+        )
+        for side, word in sides:
             ids = [c.id for c in claims if c.slot_id == s.slot_id and c.stance == side][:4]
             if ids:
                 who = "; ".join(dict.fromkeys(labels[paper[i].id] for i in ids))
@@ -486,6 +547,9 @@ def render_review(
     read = [p for p in review.papers if p.read_depth is not ReadDepth.NOT_READ
             and p.screening is Screening.INCLUDED]  # fmt: skip
     cited = {p.id for p in paper.values()} & _cited_ids(report, paper)
+    first: dict[str, str] = {}
+    for c in claims:
+        first.setdefault(paper[c.id].id, c.text)
     lines += ["## Studies read", ""]
     if read:
         lines += _table(
@@ -495,7 +559,9 @@ def render_review(
                     labels[p.id],
                     design_label(p.design),
                     (p.card.sample.value if p.card and p.card.sample else "not reported"),
-                    (p.card.result.value if p.card and p.card.result else "not reported"),
+                    p.card.result.value
+                    if p.card and p.card.result
+                    else first.get(p.id, "not reported"),
                     "full text" if p.read_depth is ReadDepth.FULL_TEXT else "abstract only",
                     "yes" if p.id in cited else "no",
                 ]
@@ -555,6 +621,10 @@ async def synthesize_review(
         gateway, conn, run, review, claims, paper, labels, note
     )
     split = {s.slot_id for s in review.strength if disputed(s.model_dump())}
+    dims = repo.list_dimensions(conn, run.id)
+    dim_of = {s.id: s.dimension_id for s in repo.list_slots(conn, run.id)}
+    draft, replaced = restore_results(draft, claims, paper, dims, dim_of, allowed_numbers(run))
+    dropped = [*dropped, *replaced]
     verified = verify_report(
         draft,
         claims,
@@ -562,6 +632,7 @@ async def synthesize_review(
         coverage_states(conn, run.id, latest_round(conn, run.id)),
         allowed_numbers(run),
         source_years={i: p.year for i, p in paper.items() if p.year},
+        source_numbers={i: _sample_numbers(p) for i, p in paper.items()},
         disputed={c.id for c in claims if c.slot_id in split},
     )
     if degraded is None:

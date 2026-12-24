@@ -491,3 +491,77 @@ def test_caveats_read_naturally_and_leave_names_alone():
         _caveat("Critical slot(s) with limited evidence: Dose(s) used.")
         == "Critical points with limited evidence: Dose(s) used."
     )
+
+
+# ---------------------------------------------------------------- what the first live run showed
+
+
+def test_null_results_keep_their_side_when_two_readers_name_it_differently():
+    from backend.intel.verify import agreed_stance
+
+    assert agreed_stance(Stance.AGAINST, Stance.NO_EFFECT) is Stance.NO_EFFECT
+    assert agreed_stance(Stance.NO_EFFECT, Stance.MIXED) is Stance.MIXED
+    assert agreed_stance(None, Stance.AGAINST) is Stance.AGAINST
+    assert agreed_stance(Stance.FOR, Stance.AGAINST) is None
+
+
+def test_a_review_that_retells_one_study_is_second_hand():
+    quote = "Lenard et al. (2020) found no significant change in test scores."
+    assert is_secondhand(quote, "results", True, review=True)
+    assert not is_secondhand(quote, "results", True)
+    assert not is_secondhand("About half of the studies found no effect.", "results", True, True)
+
+
+def test_an_experiment_whose_groups_were_drawn_by_lot_is_a_trial():
+    said = "After a baseline period, four classes were randomized: half remained on the schedule."
+    E, R = StudyDesign.EXPERIMENT, StudyDesign.RANDOMISED_TRIAL
+    assert checked_design(E, E, said) is R
+    assert checked_design(E, E, "Earlier randomised trials were small.") is E
+
+
+def test_mixed_results_count_as_disagreement():
+    ways = {"studies_for": 6, "studies_against": 1, "studies_no_effect": 0, "studies_mixed": 0}
+    assert not disputed(ways)
+    assert disputed({**ways, "studies_mixed": 3})
+
+
+def test_searches_by_meaning_stop_after_two_refusals_and_never_hold_up_the_others():
+    from backend.gateway.scholar import ScholarHttp
+
+    asked = []
+
+    def answer(request):
+        asked.append("meaning" if "search.semantic" in request.url.params else "keyword")
+        if asked[-1] == "meaning":
+            return httpx.Response(429)
+        return httpx.Response(200, json={"results": []})
+
+    async def no_wait(_):
+        return None
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+            index = ScholarHttp(client=client, sleep=no_wait)
+            for _ in range(4):
+                with pytest.raises(GatewayError):
+                    await index.call("openalex", "meaning", "a sentence")
+            assert await index.call("openalex", "keyword", "two words") == []
+
+    asyncio.run(go())
+    assert asked == ["meaning", "meaning", "keyword"]
+
+
+def test_the_archive_answer_with_several_wrappers_is_read_as_an_article():
+    from backend.scholar.text import from_jats
+
+    body = (
+        b'<?xml version="1.0"?><!DOCTYPE pmc-articleset PUBLIC "-//NLM//DTD ARTICLE SET 2.0//EN" '
+        b'"https://dtd.nlm.nih.gov/ncbi/pmc/articleset/nlm-articleset-2.0.dtd"><pmc-articleset>'
+        b"<article><front><article-meta><title-group><article-title>Later starts</article-title>"
+        b"</title-group><abstract><p>Sleep rose.</p></abstract></article-meta></front><body><sec>"
+        b"<title>Results</title><p>Sleep rose by 30 minutes.</p></sec></body></article>"
+        b"</pmc-articleset>"
+    )
+    title, blocks = from_jats(body)
+    assert title == "Later starts"
+    assert ("results", "Sleep rose by 30 minutes.") in blocks

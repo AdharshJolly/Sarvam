@@ -58,7 +58,7 @@ def readable(conn: sqlite3.Connection, run_id: str, markdown: str, labels: dict[
     # These lines name the studies in words already, so the markers after them go.
     text = "\n".join(
         line.split(" [C", 1)[0]
-        if line.startswith(("- For: ", "- Against: ", "- No effect: "))
+        if line.startswith(("- For: ", "- Against: ", "- No effect: ", "- Mixed: "))
         else line
         for line in markdown.split("\n")
     )

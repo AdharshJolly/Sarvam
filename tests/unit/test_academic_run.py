@@ -327,9 +327,9 @@ def test_calls_running_out_never_crashes(tmp_path, limit):
 
 def test_a_reader_who_swaps_the_direction_of_a_result_does_not_get_a_side(tmp_path):
     def turned(messages):
-        return library.verifier(messages).replace('"no_effect"', '"against"')
+        return library.stance(messages).replace('"no_effect"', '"for"')
 
-    done = run_with(tmp_path, library_deps(script={"paper_verifier.v1": turned}))
+    done = run_with(tmp_path, library_deps(script={"paper_stance.v1": turned}))
     null = [c for c in done.state["claims"] if "no significant difference" in c["text"]]
     assert null and all(c["stance"] is None for c in null)
 
@@ -417,3 +417,48 @@ def test_a_recorded_review_replays_without_any_provider(tmp_path, monkeypatch):
     )
     assert [e[0] for e in _events(rep)] == [e[0] for e in _events(rec)]
     assert _events(rep) == _events(rec)
+
+
+def test_the_judge_of_a_claim_never_sees_the_statement_under_test(tmp_path):
+    """Shown both, the live model rejected nine true results for contradicting the statement."""
+    seen = []
+
+    def verifier(messages):
+        seen.append(messages[1]["content"])
+        return library.verifier(messages)
+
+    run_with(tmp_path, library_deps(script={"paper_verifier.v1": verifier}))
+    assert seen and all('"statement"' not in s for s in seen)
+
+
+def test_a_failing_side_judge_keeps_the_readers_answer(tmp_path):
+    done = run_with(tmp_path, library_deps(script={"paper_stance.v1": "not json"}))
+    assert done.end["run"]["status"] == "completed"
+    assert "1 finds no effect" in done.report
+
+
+def test_a_result_is_told_in_its_own_words_when_the_writers_sentence_cannot_stay(tmp_path):
+    def writer(messages):
+        draft = json.loads(library.writer(messages))
+        for section in draft["sections"]:
+            ids = [i for f in section["findings"] for i in f["claim_ids"]]
+            section["findings"] = [{"text": "Everything rose by 777 units.", "claim_ids": ids}]
+        return json.dumps(draft)
+
+    done = run_with(tmp_path, library_deps(script={"paper_writer.v1": writer}))
+    assert "777" not in done.report and "34 minutes longer" in done.report
+    assert "No study with a usable result was found" not in done.report
+
+
+def test_a_part_the_writer_forgot_is_filled_with_its_results(tmp_path):
+    def writer(messages):
+        return json.dumps({**json.loads(library.writer(messages)), "sections": []})
+
+    done = run_with(tmp_path, library_deps(script={"paper_writer.v1": writer}))
+    assert "34 minutes longer" in done.report
+
+
+def test_the_same_follow_up_search_is_never_sent_twice(client, run):
+    tasks = client.get(f"/api/runs/{run.id}/state").json()["tasks"]
+    sent = [t["query_text"] for t in tasks if t["kind"] == "gap"]
+    assert len(sent) == len(set(sent))

@@ -397,12 +397,22 @@ def reader(messages) -> str:
 def verifier(messages) -> str:
     out = []
     for p in _head(messages)["pairs"]:
-        stance = next(
-            (s for _, line, _, s in RESULTS.values() if line[:40] in p["claim_text"]), None
-        )
         out.append({"claim_id": p["claim_id"], "passage_id": p["passage_id"], "verdict": "supports",
-                    "relevance": "direct", "stance": stance, "rationale": "Stated."})  # fmt: skip
+                    "relevance": "direct", "rationale": "Stated."})  # fmt: skip
     return json.dumps({"verdicts": out})
+
+
+def stance(messages) -> str:
+    blocks = _blocks(messages)
+
+    def of(claim_id: str) -> str | None:
+        said = blocks[claim_id]
+        return next((s for _, line, _, s in RESULTS.values() if line[:40] in said), None)
+
+    pairs = _head(messages)["pairs"]
+    return json.dumps(
+        {"stances": [{"claim_id": p["claim_id"], "stance": of(p["claim_id"])} for p in pairs]}
+    )
 
 
 def attack_verifier(messages) -> str:
@@ -460,6 +470,7 @@ SCRIPT = {
     "paper_screener.v1": screener,
     "paper_reader.v1": reader,
     "paper_verifier.v1": verifier,
+    "paper_stance.v1": stance,
     "verifier.v1": attack_verifier,
     "paper_challenger.v1": challenger,
     "paper_writer.v1": writer,

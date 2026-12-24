@@ -25,7 +25,9 @@ from contracts.config import Settings
 from contracts.models import FailureType
 
 # Smallest gap between two requests to one service, from its published limits.
-MIN_GAP_SECONDS = {"openalex": 0.12, "crossref": 0.25, "europepmc": 0.15, "arxiv": 3.0}
+MIN_GAP_SECONDS = {"openalex": 0.12, "crossref": 0.25, "europepmc": 0.15, "arxiv": 3.0,
+                   "openalex_meaning": 1.1}  # fmt: skip
+MEANING_REFUSALS = 2
 _PARTICLES = {"van", "von", "de", "der", "den", "del", "della", "di", "da", "dos", "du", "la", "le",
               "bin", "ibn", "al", "el", "ter", "ten"}  # fmt: skip
 _SUFFIXES = {"jr", "jr.", "sr", "sr.", "ii", "iii", "iv"}
@@ -275,6 +277,14 @@ def full_text_xml(pmcid: str) -> str:
     return f"https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML"
 
 
+def archive_xml(pmcid: str) -> str:
+    """The same article from the US archive's service for programs: open-access papers only."""
+    return (
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+        f"?db=pmc&id={pmcid.removeprefix('PMC')}&retmode=xml"
+    )
+
+
 def safe_xml(body: bytes) -> etree._Element | None:
     """Untrusted XML without entities, external files or network access. None when unusable."""
     parser = etree.XMLParser(
@@ -416,6 +426,8 @@ class ScholarHttp:
         self._sleep = sleep
         self._locks = {name: asyncio.Lock() for name in MIN_GAP_SECONDS}
         self._last: dict[str, float] = {}
+        self._meaning_turn = asyncio.Lock()
+        self._refused = 0  # searches by meaning in a row that OpenAlex turned away
 
     async def _get(self, provider: str, url: str, params: dict[str, str]) -> httpx.Response | None:
         """None for an identifier the service does not know (HTTP 404)."""
@@ -456,6 +468,20 @@ class ScholarHttp:
                 FailureType.STEP_FAILED, f"{provider} returned an unparseable response"
             ) from exc
 
+    async def _by_meaning(self, url: str, params: dict[str, str]) -> httpx.Response | None:
+        """Slow and tightly limited at OpenAlex: it queues on its own, so keyword searches never
+        wait for it, and after two refusals in a row it is left alone for the rest of the run."""
+        async with self._meaning_turn:
+            if self._refused >= MEANING_REFUSALS:
+                raise GatewayError(FailureType.STEP_FAILED, "openalex is refusing this search")
+            try:
+                resp = await self._get("openalex_meaning", url, params)
+            except GatewayError:
+                self._refused += 1
+                raise
+            self._refused = 0
+            return resp
+
     async def _openalex(self, op, value, limit, years) -> list[PaperRecord]:
         base = "https://api.openalex.org/works"
         params = {"select": _OPENALEX_FIELDS}
@@ -483,7 +509,10 @@ class ScholarHttp:
         if filters:
             params["filter"] = ",".join(filters)
         params["per_page"] = str(min(limit, 100))
-        resp = await self._get("openalex", base, params)
+        if op == "meaning":
+            resp = await self._by_meaning(base, params)
+        else:
+            resp = await self._get("openalex", base, params)
         rows = resp.json()["results"] if resp is not None else []
         return [r for w in rows if (r := parse_openalex(w))]
 
