@@ -55,16 +55,16 @@ export function SurveyDiagram({
   }, [started]);
   const titleId = `${uid}-t`;
   const fix = state === "fix";
-  const bearings = fix ? BEARINGS : BEARINGS.slice(0, 2);
+  const bearings = BEARINGS;
   const caption = fix
     ? "Illustrative: three independent sources agree on one point."
-    : "Illustrative: two sources do not agree; no point is fixed.";
+    : "Illustrative: three sources that do not agree on one point.";
 
   return (
     <figure className={className}>
       <svg
         ref={ref}
-        viewBox="0 0 440 400"
+        viewBox="0 0 480 400"
         role="img"
         aria-labelledby={titleId}
         className="survey-diagram h-auto w-full"
@@ -76,7 +76,7 @@ export function SurveyDiagram({
         {/* field-sheet grid */}
         <g stroke="var(--color-border-hairline)" strokeWidth="1">
           {[80, 160, 240, 320].map((y) => (
-            <line key={`h${y}`} x1="0" x2="440" y1={y} y2={y} />
+            <line key={`h${y}`} x1="0" x2="480" y1={y} y2={y} />
           ))}
           {[80, 160, 240, 320, 400].map((x) => (
             <line key={`v${x}`} x1={x} x2={x} y1="0" y2="400" />
@@ -119,7 +119,7 @@ export function SurveyDiagram({
             <circle cx="318" cy="168" r="13" fill="none" stroke="var(--color-brand)" strokeWidth="2" />
             <circle cx="318" cy="168" r="4.5" fill="var(--color-brand)" />
             <text x="338" y="154" fontSize="14" fontWeight="600" fill="var(--color-brand)" fontFamily="var(--font-sans)">
-              Fix
+              Agreed
             </text>
           </g>
         ) : (
@@ -135,7 +135,7 @@ export function SurveyDiagram({
               strokeDasharray="5 4"
             />
             <text x="352" y="176" fontSize="14" fontWeight="600" fill="var(--color-bad-fg)" fontFamily="var(--font-sans)">
-              No fix
+              No agreement
             </text>
           </g>
         )}

@@ -78,7 +78,11 @@ function useRunSessionState(): Session {
         stream = openStream(
           runId,
           {
-            onEvent: (event) => dispatch({ type: "event", event }),
+            onEvent: (event) => {
+              dispatch({ type: "event", event });
+              // The server ends the stream here; left open, EventSource would reconnect for ever.
+              if (event.type === "run.completed" || event.type === "run.failed") queueMicrotask(() => stream?.close());
+            },
             onState: (s) => dispatch({ type: "connection", state: s }),
           },
           0,

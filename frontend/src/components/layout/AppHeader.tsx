@@ -1,179 +1,55 @@
-import type { Run } from "@contracts/types";
 import { useAuth } from "../../state/useAuth";
-import { ModeBadge } from "../ModeBadge";
-import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
-import { Metric } from "../ui/Metric";
-import { Tooltip } from "../ui/Tooltip";
+import { Brand } from "../ui/Brand";
 import { ThemeToggle } from "./ThemeToggle";
+import { UserMenu } from "./UserMenu";
 
-export interface HeaderMetric {
-  label: string;
-  value: string;
-  onClick: () => void;
-}
+export type NavId = "workspace" | "history";
 
-/**
- * The top bar. On a run it shows the question as the page title (truncated, full text on hover or
- * focus), the LIVE/REPLAY badge whenever the rail is not showing it, and cost, time and tokens that
- * each open the timeline filtered to the events behind the number. Below lg it also carries the
- * buttons that open the status and activity sheets.
- */
-export function AppHeader({
-  runId,
-  question,
-  mode,
-  running,
-  showMode,
-  metrics,
-  onNewRun,
-  onOpenStatus,
-  onOpenActivity,
-}: {
-  runId: string | null;
-  question: string | undefined;
-  mode: Run["mode"] | null;
-  running: boolean;
-  showMode: boolean;
-  metrics: HeaderMetric[];
-  onNewRun: () => void;
-  onOpenStatus: () => void;
-  onOpenActivity: () => void;
-}) {
-  const { user, logout } = useAuth();
+const NAV: ReadonlyArray<{ id: NavId; href: string; label: string }> = [
+  { id: "workspace", href: "#/workspace", label: "New research" },
+  { id: "history", href: "#/history", label: "History" },
+];
 
+/** The one top bar, the same on every page: brand, two destinations, and the account menu. */
+export function AppHeader({ current }: { current?: NavId }) {
+  const { user, token, loading } = useAuth();
+  // A stored sign-in is still being checked: show neither set of links, so nothing flashes.
+  const checking = loading && !!token;
   return (
-    <header className="app-header sticky top-0 z-30 flex min-h-16 w-full items-center justify-between border-b border-border-hairline bg-surface/85 backdrop-blur-md px-4 sm:px-6 lg:px-8 py-2.5">
-      {/* Left: Brand */}
-      <div className="flex items-center gap-3 shrink-0">
-        {runId ? (
-          <Button
-            size="icon"
-            variant="ghost"
-            className="lg:hidden"
-            aria-label="Open research status"
-            icon={<Icon name="PanelLeft" size={20} aria-hidden />}
-            onClick={onOpenStatus}
-          />
-        ) : null}
-
-        <a href="#/" className="flex items-center gap-2 group">
-          <span className="text-xl font-bold tracking-tight text-text">SARVAM</span>
-        </a>
-      </div>
-
-      {/* Center: In Between Navigation or Active Run Question */}
-      {question ? (
-        <Tooltip text={question} className="max-sm:hidden min-w-0 max-w-full flex-1 sm:max-w-xl mx-auto px-4" focusable>
-          <h1 className="min-w-0 truncate text-sm font-medium text-text text-center">{question}</h1>
-        </Tooltip>
-      ) : (
-        <div className="flex-1" />
-      )}
-
-      {/* Right: User Auth & Workspace controls */}
-      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+    <header className="app-header no-print sticky top-0 z-30 border-b border-border-hairline bg-surface">
+      <div className="mx-auto flex h-14 w-full max-w-[90rem] items-center gap-4 px-4 sm:gap-8 sm:px-6">
+        <Brand />
         {user ? (
-          <div className="flex items-center gap-1 sm:gap-2 max-md:hidden">
-            <a
-              href="#/workspace"
-              className="text-sm font-medium text-text-muted hover:text-text transition-colors px-2 py-1 rounded"
-            >
-              Workspace
-            </a>
-            <a
-              href="#/history"
-              className="text-sm font-medium text-text-muted hover:text-text transition-colors px-2 py-1 rounded"
-            >
-              History
-            </a>
-            {user.role === "admin" ? (
+          <nav aria-label="Main" className="flex min-w-0 items-center gap-1 text-sm">
+            {NAV.map((n) => (
               <a
-                href="#/admin"
-                className="text-sm font-medium text-text-muted hover:text-text transition-colors px-2 py-1 rounded"
+                key={n.id}
+                href={n.href}
+                aria-current={current === n.id ? "page" : undefined}
+                className={`whitespace-nowrap rounded-md px-2 py-2 font-medium transition-colors sm:px-3 ${
+                  current === n.id ? "bg-surface-2 text-text" : "text-text-muted hover:bg-surface-2 hover:text-text"
+                }`}
               >
-                Admin
+                {n.label}
               </a>
-            ) : null}
-          </div>
-        ) : null}
-
-        {runId && showMode ? <ModeBadge mode={mode} pulsing={running} /> : null}
-        {runId ? (
-          <div className="hidden items-center gap-5 md:flex" role="group" aria-label="Run totals">
-            {metrics.map((m) => (
-              <Metric key={m.label} label={m.label} value={m.value} onClick={m.onClick} />
             ))}
-          </div>
+          </nav>
         ) : null}
-        {runId ? (
-          <Button
-            size="icon"
-            variant="ghost"
-            className="lg:hidden"
-            aria-label="Open activity timeline"
-            icon={<Icon name="Activity" size={20} aria-hidden />}
-            onClick={onOpenActivity}
-          />
-        ) : null}
-        {runId ? (
-          <Button size="sm" icon={<Icon name="Plus" size={16} aria-hidden />} onClick={onNewRun}>
-            <span className="max-sm:sr-only">New run</span>
-          </Button>
-        ) : null}
-
-        {/* User Auth Info */}
-        {user ? (
-          <div className="flex items-center gap-2 border-l border-border-hairline pl-3">
-            <a
-              href="#/account"
-              className="flex items-center gap-2 group hover:opacity-85 transition-opacity"
-              title={`Account: ${user.email}`}
-            >
-              <div
-                className="w-7 h-7 rounded-full bg-accent text-brand font-bold text-sm flex items-center justify-center cursor-pointer group-hover:ring-2 group-hover:ring-brand"
-              >
-                {user.display_name.charAt(0).toUpperCase()}
-              </div>
-              <span className="hidden md:inline text-sm font-medium text-text truncate max-w-[120px]">
-                {user.display_name}
-              </span>
-            </a>
-            <a
-              href="#/account"
-              className="max-md:hidden text-sm text-text-muted hover:text-text px-2 py-0.5 rounded border border-border-hairline hover:bg-surface transition-colors"
-            >
-              Account
-            </a>
-
-            <button
-              type="button"
-              onClick={() => logout()}
-              className="text-sm text-text-muted hover:text-bad-fg transition-colors p-1"
-              title="Sign Out"
-              aria-label="Sign Out"
-            >
-              <Icon name="LogOut" size={14} />
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 border-l border-border-hairline pl-3">
-            <a
-              href="#/signin"
-              className="text-sm font-medium text-text-muted hover:text-text px-3 py-1.5 transition-colors"
-            >
-              Sign In
-            </a>
-            <a
-              href="#/register"
-              className="text-sm font-medium text-on-brand bg-brand hover:opacity-90 px-3.5 py-1.5 rounded-lg transition-colors shadow-sm"
-            >
-              Register
-            </a>
-          </div>
-        )}
-
-        <ThemeToggle />
+        <div className="ml-auto flex items-center gap-2">
+          {user ? (
+            <UserMenu />
+          ) : checking ? null : (
+            <>
+              <ThemeToggle />
+              <a href="#/signin" className="rounded-md px-3 py-2 text-sm font-semibold text-text hover:bg-surface-2">
+                Sign in
+              </a>
+              <a href="#/register" className="rounded-lg bg-brand px-3.5 py-2 text-sm font-semibold text-on-brand hover:bg-brand/90 max-sm:hidden">
+                Create account
+              </a>
+            </>
+          )}
+        </div>
       </div>
     </header>
   );

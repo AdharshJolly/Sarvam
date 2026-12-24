@@ -12,31 +12,31 @@ export function StateChip({ spec, large = false }: { spec: ChipSpec; large?: boo
   let colorClasses = "";
   switch (spec.tone) {
     case "ok":
-      colorClasses = "text-ok-fg bg-ok-bg border-ok-border";
+      colorClasses = "text-ok-fg bg-ok-bg";
       break;
     case "warn":
-      colorClasses = "text-warn-fg bg-warn-bg border-warn-border";
+      colorClasses = "text-warn-fg bg-warn-bg";
       break;
     case "bad":
-      colorClasses = "text-bad-fg bg-bad-bg border-bad-border";
+      colorClasses = "text-bad-fg bg-bad-bg";
       break;
     case "info":
-      colorClasses = "text-info-fg bg-info-bg border-info-border";
+      colorClasses = "text-info-fg bg-info-bg";
       break;
     case "brand":
-      colorClasses = "text-brand bg-surface border-brand";
+      colorClasses = "text-brand bg-accent";
       break;
     case "muted":
     default:
-      colorClasses = "text-text-muted bg-surface-2 border-border-strong";
+      colorClasses = "text-text-muted bg-surface-2";
       break;
   }
 
   return (
     <span
       title={spec.hint || undefined}
-      className={`inline-flex w-fit items-center gap-1.5 rounded-md border font-semibold ${
-        large ? "px-3 py-1 text-base" : "px-2 py-0.5 text-sm"
+      className={`inline-flex w-fit items-center gap-1.5 rounded font-sans font-semibold ${
+        large ? "px-2.5 py-1.5 text-base" : "px-1.5 py-1 text-sm"
       } ${colorClasses}`}
     >
       {isLucide ? (

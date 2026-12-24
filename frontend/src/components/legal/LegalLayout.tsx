@@ -1,5 +1,6 @@
 import { Children, isValidElement, useEffect, useState, type ReactNode } from "react";
 import { ThemeToggle } from "../layout/ThemeToggle";
+import { Brand } from "../ui/Brand";
 
 /** Last time the three legal pages were reviewed against the code. Update it when their content changes. */
 export const LEGAL_UPDATED = "5 November 2026";
@@ -52,9 +53,7 @@ export function LegalLayout({ title, intro, children }: { title: string; intro: 
     <div className="min-h-screen bg-bg">
       <header className="border-b border-border-hairline">
         <div className="mx-auto flex w-full max-w-[72rem] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6">
-          <a href="#/" className="font-heading text-lg font-bold tracking-tight text-text">
-            Sarvam
-          </a>
+          <Brand />
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             <nav aria-label="Legal documents" className="flex items-center gap-1">
               {DOCS.map((d) => (
@@ -107,7 +106,7 @@ export function LegalLayout({ title, intro, children }: { title: string; intro: 
         </aside>
 
         <main className="min-w-0 max-lg:mt-8">
-          <h1 className="font-heading text-4xl font-bold leading-[1.1] tracking-tight text-text sm:text-5xl">{title}</h1>
+          <h1 className="balance text-3xl font-bold leading-tight tracking-tight text-text sm:text-4xl">{title}</h1>
           <p className="mt-5 max-w-[60ch] text-lg leading-relaxed text-text-muted">{intro}</p>
           <div className="mt-12 max-w-[68ch] divide-y divide-border-hairline border-t border-border-hairline">{children}</div>
           <p className="mt-12 max-w-[68ch] text-sm text-text-muted">

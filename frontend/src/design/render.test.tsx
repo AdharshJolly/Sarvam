@@ -77,10 +77,7 @@ describe("primitives", () => {
     expect(html(<Button size="icon" aria-label="Close" />)).toContain('aria-label="Close"');
   });
 
-  test("Card accents, frames and the button form", () => {
-    expect(html(<Card accent="bad">x</Card>)).toContain("border-l-bad-fg");
-    expect(html(<Card frame="ok">x</Card>)).toContain("border-ok-fg");
-    expect(html(<Card frame="ok">x</Card>)).not.toContain("border-border-hairline");
+  test("Card renders as the element asked for", () => {
     expect(html(<Card as="button">x</Card>)).toMatch(/^<button type="button"/);
     expect(html(<Card as="li">x</Card>)).toMatch(/^<li /);
   });
@@ -134,8 +131,9 @@ describe("shell pieces", () => {
     const out = html(<BottomTabBar active="conflicts" onChange={noop} counts={{ conflicts: "2 open", evidence: "5" }} />);
     expect(out).toContain('aria-current="page"');
     expect(out.match(/aria-current="page"/g)?.length).toBe(1);
-    for (const label of ["Matrix", "Evidence", "Conflicts", "Challenge", "Report"]) expect(out).toContain(label);
+    for (const label of ["Answer", "Coverage", "Evidence", "Conflicts", "Challenges"]) expect(out).toContain(label);
     expect(out).toContain("bg-bad-bg"); // open conflicts use the alert tone
+    expect(out).not.toContain(">5<"); // a plain total is not an alert
   });
 
   test("ModeBadge keeps its full accessible label when icon-only", () => {
@@ -144,45 +142,10 @@ describe("shell pieces", () => {
     expect(out).not.toContain(">REPLAY (recorded)<");
   });
 
-  test("AppHeader: the question is the single page heading on a run", () => {
-    const out = html(
-      <AppHeader
-        runId="R1"
-        question="Should we launch X?"
-        mode="LIVE"
-        running
-        showMode
-        metrics={[{ label: "Cost", value: "$0.01", onClick: noop }]}
-        onNewRun={noop}
-        onOpenStatus={noop}
-        onOpenActivity={noop}
-      />,
-    );
-    expect(out.match(/<h1/g)?.length).toBe(1);
-    expect(out).toContain("Should we launch X?");
-    expect(out).toContain("Run mode: LIVE");
-    expect(out).toContain("Open research status");
-    expect(out).toContain("Open activity timeline");
-    expect(out).toContain("Cost");
-  });
-
-  test("AppHeader on the landing screen has no page heading, metrics or run buttons", () => {
-    const out = html(
-      <AppHeader
-        runId={null}
-        question={undefined}
-        mode={null}
-        running={false}
-        showMode={false}
-        metrics={[]}
-        onNewRun={noop}
-        onOpenStatus={noop}
-        onOpenActivity={noop}
-      />,
-    );
-    expect(out).not.toContain("<h1"); // the landing hero owns the h1
-    expect(out).not.toContain("New run");
-    expect(out).toContain("SARVAM");
+  test("AppHeader has no page heading of its own: each page owns its h1", () => {
+    const out = html(<AppHeader current="workspace" />);
+    expect(out).not.toContain("<h1");
+    expect(out).toContain("Sarvam");
   });
 });
 
@@ -293,13 +256,12 @@ describe("origin groups (the independence collapse)", () => {
 
   test("states the collapse in numbers and in words for assistive tech", () => {
     const out = html(<OriginGroupView slotName="Pricing" groups={groups} />);
-    expect(out).toContain("4 sources, 2 independent origins");
+    expect(out).toContain("4 pages found, 2 independent sources");
     expect(out).toContain("2 pages add no independent confirmation: copies count once.");
   });
 
-  test("a multi-page origin shows its brace and page count; the others do not", () => {
+  test("a multi-page origin says how many pages count as one", () => {
     const out = html(<OriginGroupView slotName="Pricing" groups={groups} />);
-    expect(out.match(/border-r-4/g)?.length).toBe(1);
     expect(out).toContain("3 pages, 1 independent source");
     expect(out).toContain("near-identical text");
   });
@@ -310,10 +272,9 @@ describe("origin groups (the independence collapse)", () => {
     expect(out).toContain("its independence could not be established");
   });
 
-  test("each source is listed with its id, domain and tier, in a labelled list per origin", () => {
+  test("each source is listed with its id and domain, in a labelled list per origin", () => {
     const out = html(<OriginGroupView slotName="Pricing" groups={groups} />);
     for (const id of ["S1", "S2", "S3", "S4"]) expect(out).toContain(`>${id}<`);
-    expect(out).toContain("Tier 2");
     expect(out).toContain("Source pages in origin A");
     expect(out).toContain("Source pages in origin B");
   });
@@ -339,7 +300,6 @@ describe("stop card (the verdict)", () => {
         challenges={[]}
         onOpenSlot={noop}
         onOpenConflicts={noop}
-        onViewReport={noop}
         {...extra}
       />,
     );
@@ -399,11 +359,11 @@ describe("stop card (the verdict)", () => {
     expect(render(stop({ open_conflicts: 1 }))).toContain("1 disagreement between sources not yet explained<");
   });
 
-  test("critical slots tiles are links to the matrix", () => {
+  test("critical slots link to the coverage view", () => {
     const out = render(stop({ critical_slots: { green: 4, amber: 1, red: 2 } }));
-    expect(out.match(/<a[^>]*href="#\/run\/R1"[^>]*>[\s\S]*?>4<\/span>/)).toBeTruthy();
-    expect(out.match(/<a[^>]*href="#\/run\/R1"[^>]*>[\s\S]*?>1<\/span>/)).toBeTruthy();
-    expect(out.match(/<a[^>]*href="#\/run\/R1"[^>]*>[\s\S]*?>2<\/span>/)).toBeTruthy();
+    expect(out.match(/<a[^>]*href="#\/run\/R1\/matrix"[^>]*>[\s\S]*?>4<\/span>/)).toBeTruthy();
+    expect(out.match(/<a[^>]*href="#\/run\/R1\/matrix"[^>]*>[\s\S]*?>1<\/span>/)).toBeTruthy();
+    expect(out.match(/<a[^>]*href="#\/run\/R1\/matrix"[^>]*>[\s\S]*?>2<\/span>/)).toBeTruthy();
   });
 });
 

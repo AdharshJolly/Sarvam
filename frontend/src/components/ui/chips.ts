@@ -15,6 +15,15 @@ import type { IconName } from "./Icon";
 
 export type Tone = "ok" | "warn" | "bad" | "info" | "brand" | "muted";
 
+export const TONE_TEXT: Record<Tone, string> = {
+  ok: "text-ok-fg",
+  warn: "text-warn-fg",
+  bad: "text-bad-fg",
+  info: "text-info-fg",
+  brand: "text-brand",
+  muted: "text-text-muted",
+};
+
 export interface ChipSpec {
   icon: IconName;
   /** Plain-language label (contracts/glossary.py), always shown. */

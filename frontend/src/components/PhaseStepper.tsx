@@ -23,7 +23,7 @@ export function PhaseStepper({ current, finished = false, live = false }: { curr
   const idx = current ? PHASE_ORDER.indexOf(current) : -1;
   return (
     <nav aria-label="Run phase">
-      <h2 className="label mb-2">Research</h2>
+      <h2 className="label mb-2">Steps</h2>
       <ol className="flex flex-col">
         {PHASE_ORDER.map((p, i) => {
           const status = finished || i < idx ? "done" : i === idx ? "active" : "pending";

@@ -9,7 +9,6 @@ import { StateChip } from "./ui/StateChip";
 import { failureChip } from "./ui/chips";
 import { Icon } from "./ui/Icon";
 import type { IconName } from "./ui/Icon";
-import { Button } from "./ui/Button";
 
 export type DockFilter = "all" | "phases" | "sources" | "claims" | "assurance" | "failures" | MeterKind;
 
@@ -49,6 +48,8 @@ export function matchesFilter(item: TimelineItem, f: DockFilter): boolean {
   }
 }
 
+const FILTER_NAME: Partial<Record<DockFilter, string>> = { searches: "searches", fetches: "pages read", llm: "AI calls", cost: "cost", time: "time taken" };
+
 const ICON: Record<TimelineItem["kind"], IconName> = {
   phase: "Play",
   source: "FileText",
@@ -67,7 +68,7 @@ const TEXT_COLOR: Record<TimelineItem["kind"], string> = {
   other: "text-text-muted",
 };
 
-/** Filter chips plus the filtered event list. Shared by the desktop dock and the small-screen sheet. */
+/** Filter chips plus the filtered event list. Shown in the Activity log. */
 export function ActivityTimeline({
   timeline,
   startedAt,
@@ -75,7 +76,6 @@ export function ActivityTimeline({
   onFilter,
   onOpenClaim,
   onOpenSource,
-  listClassName = "max-h-[24vh]",
 }: {
   timeline: TimelineItem[];
   startedAt: string | undefined;
@@ -83,7 +83,6 @@ export function ActivityTimeline({
   onFilter: (f: DockFilter) => void;
   onOpenClaim: (id: string) => void;
   onOpenSource: (id: string) => void;
-  listClassName?: string;
 }) {
   const mode = useReadingMode();
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -97,16 +96,16 @@ export function ActivityTimeline({
   }, [items.length]);
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+    <div className="flex h-full flex-col">
+      <div className="flex flex-wrap items-center gap-2 pb-3">
         {CHIPS.map((c) => (
           <button
             key={c.id}
             type="button"
             aria-pressed={filter === c.id}
-            className={`rounded-full border px-3 py-0.5 text-sm transition-colors pointer-coarse:min-h-11 ${
+            className={`rounded-full border px-3 py-1 text-sm transition-colors pointer-coarse:min-h-11 ${
               filter === c.id
-                ? "border-brand-secondary bg-brand-secondary font-semibold text-surface"
+                ? "border-brand bg-brand font-semibold text-on-brand"
                 : "border-border-strong bg-transparent font-medium hover:bg-surface-2"
             }`}
             onClick={() => onFilter(c.id)}
@@ -116,7 +115,7 @@ export function ActivityTimeline({
         ))}
         {!CHIPS.some((c) => c.id === filter) ? (
           <span className="text-sm font-medium">
-            Filtered by tool: {filter}{" "}
+            Showing: {FILTER_NAME[filter] ?? filter}{" "}
             <button type="button" className="underline hover:text-brand-secondary" onClick={() => onFilter("all")}>
               clear
             </button>
@@ -126,7 +125,7 @@ export function ActivityTimeline({
       <ol
         ref={listRef}
         aria-label="Events"
-        className={`min-h-24 overflow-y-auto border-t border-border-hairline px-3 py-2 ${listClassName}`}
+        className="min-h-24 flex-1 overflow-y-auto border-t border-border-hairline py-3"
         onScroll={(e) => {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
@@ -138,15 +137,15 @@ export function ActivityTimeline({
           const offset = Number.isNaN(t0) ? "" : formatSeconds((Date.parse(it.ts) - t0) / 1000);
           const c = TEXT_COLOR[it.kind];
           return (
-            <li key={it.id} className="grid grid-cols-[3.5rem_1.5rem_12rem_1fr] items-baseline gap-x-2 py-0.5 max-sm:grid-cols-[3.5rem_1.5rem_1fr]">
-              <span className="mono text-sm text-text-muted">{offset}</span>
+            <li key={it.id} className="grid grid-cols-[3.25rem_1.25rem_minmax(0,1fr)] items-baseline gap-x-2 border-b border-border-hairline py-2 text-sm last:border-0">
+              <span className="tabular text-text-muted">{offset}</span>
               <span aria-hidden="true" className={c}>
                 <Icon name={ICON[it.kind]} size={14} className="inline-block -mt-0.5" />
               </span>
-              <span title={eventHint(it.type)} className={`mono text-sm font-semibold max-sm:col-span-1 ${c}`}>
-                {eventLabel(it.type, mode)}
-              </span>
-              <span className="text-sm max-sm:col-start-3">
+              <span className="min-w-0">
+                <span title={eventHint(it.type)} className="mr-1.5 font-semibold text-text">
+                  {eventLabel(it.type, mode)}
+                </span>
                 {it.failure ? (
                   <span className="mr-2">
                     <StateChip spec={failureChip(it.failure)} />
@@ -155,22 +154,22 @@ export function ActivityTimeline({
                 {ref ? (
                   <button
                     type="button"
-                    className="text-left underline hover:text-brand-secondary"
+                    className="text-left text-text underline decoration-border-strong hover:text-brand"
                     onClick={() => (it.claimId ? onOpenClaim(it.claimId) : it.sourceId ? onOpenSource(it.sourceId) : undefined)}
                   >
                     {it.text}
                   </button>
                 ) : (
-                  it.text
+                  <span className="text-text-muted">{it.text}</span>
                 )}
-                <span className="mono ml-2 text-sm text-text-muted">
+                <span className="tabular ml-2 text-text-muted">
                   {[
                     it.stepMs !== null ? `${(it.stepMs / 1000).toFixed(1)}s` : null,
-                    it.tokens !== null ? `${it.tokens} tok` : null,
+                    it.tokens !== null ? `${it.tokens.toLocaleString()} tokens` : null,
                     it.costUsd !== null ? `$${it.costUsd.toFixed(3)}` : null,
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(", ")}
                 </span>
               </span>
             </li>
@@ -178,72 +177,5 @@ export function ActivityTimeline({
         })}
       </ol>
     </div>
-  );
-}
-
-/**
- * Desktop timeline dock (lg and up): a collapsible bar at the bottom of the page. Its open state is
- * owned by the shell so a click on a header metric or budget meter can open it. Below lg the same
- * timeline appears in a bottom sheet instead.
- */
-export function ActivityDock({
-  timeline,
-  startedAt,
-  running,
-  open,
-  onOpenChange,
-  filter,
-  onFilter,
-  onOpenClaim,
-  onOpenSource,
-}: {
-  timeline: TimelineItem[];
-  startedAt: string | undefined;
-  running: boolean;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  filter: DockFilter;
-  onFilter: (f: DockFilter) => void;
-  onOpenClaim: (id: string) => void;
-  onOpenSource: (id: string) => void;
-}) {
-  const last = timeline.at(-1);
-  const mode = useReadingMode();
-  return (
-    <section
-      aria-label="Activity timeline"
-      className="activity-dock sticky bottom-0 z-20 hidden border-t border-border-strong bg-surface shadow-elevation lg:block"
-    >
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-        <Button
-          size="sm"
-          aria-expanded={open}
-          icon={<Icon name={open ? "ChevronDown" : "ChevronUp"} size={16} aria-hidden />}
-          onClick={() => onOpenChange(!open)}
-        >
-          Activity ({timeline.length})
-        </Button>
-        {running ? (
-          <span className="inline-flex items-center gap-2 text-sm font-medium text-ok-fg">
-            <span className="pulse-dot" aria-hidden="true" /> Live
-          </span>
-        ) : null}
-        {!open && last ? (
-          <span className="truncate text-sm font-medium text-text-muted">
-            {eventLabel(last.type, mode)}: {last.text}
-          </span>
-        ) : null}
-      </div>
-      {open ? (
-        <ActivityTimeline
-          timeline={timeline}
-          startedAt={startedAt}
-          filter={filter}
-          onFilter={onFilter}
-          onOpenClaim={onOpenClaim}
-          onOpenSource={onOpenSource}
-        />
-      ) : null}
-    </section>
   );
 }

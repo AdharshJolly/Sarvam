@@ -9,10 +9,10 @@
   --card: #ffffff;
   --ring: #2438b8;
   --input: #ffffff;
-  --muted: #e6eaf0;
-  --accent: #e4e8fb;
-  --border: #dde2ea;
-  --radius: 1.3rem;
+  --muted: #f3f4f7;
+  --accent: #eceffc;
+  --border: #e3e6ec;
+  --radius: 10px;
   --chart-1: #2438b8;
   --chart-2: #00b87a;
   --chart-3: #f7b928;
@@ -21,29 +21,29 @@
   --popover: #ffffff;
   --primary: #2438b8;
   --sidebar: #ffffff;
-  --font-mono: Menlo, monospace;
-  --font-sans: "Fira Sans", sans-serif;
-  --secondary: #12161c;
-  --background: #f4f6f8;
+  --font-mono: "Fira Code", monospace;
+  --font-sans: "Archivo", sans-serif;
+  --secondary: #14171f;
+  --background: #fcfcfd;
   --font-serif: Georgia, serif;
-  --foreground: #12161c;
+  --foreground: #14171f;
   --destructive: #f4212e;
   --shadow-blur: 0px;
   --shadow-color: rgba(18,22,60,0.12);
   --sidebar-ring: #2438b8;
   --shadow-spread: 0px;
   --shadow-opacity: 0;
-  --sidebar-accent: #e4e8fb;
-  --sidebar-border: #dde2ea;
-  --card-foreground: #12161c;
+  --sidebar-accent: #eceffc;
+  --sidebar-border: #e3e6ec;
+  --card-foreground: #14171f;
   --shadow-offset-x: 0px;
   --shadow-offset-y: 2px;
   --sidebar-primary: #2438b8;
-  --muted-foreground: #12161c;
+  --muted-foreground: #565d6d;
   --accent-foreground: #2438b8;
-  --popover-foreground: #12161c;
+  --popover-foreground: #14171f;
   --primary-foreground: #ffffff;
-  --sidebar-foreground: #12161c;
+  --sidebar-foreground: #14171f;
   --secondary-foreground: #ffffff;
   --destructive-foreground: #ffffff;
   --sidebar-accent-foreground: #2438b8;
@@ -54,20 +54,20 @@
   --color-on-brand: #ffffff;
   --color-brand-secondary: #2438b8;
 
-  --color-bg: #f4f6f8;
+  --color-bg: #fcfcfd;
   --color-surface: #ffffff;
-  --color-surface-2: #eaeef3;
-  --color-text: #12161c;
-  --color-text-muted: #4a5565;
-  --color-border-hairline: #dde2ea;
-  --color-border-strong: #c4ccd8;
+  --color-surface-2: #f3f4f7;
+  --color-text: #14171f;
+  --color-text-muted: #565d6d;
+  --color-border-hairline: #e3e6ec;
+  --color-border-strong: #8b93a3;
 
   /* Status */
   --color-ok-fg: #007a51;
   --color-ok-bg: #e6f8f2;
   --color-ok-border: #99e3ca;
 
-  --color-warn-fg: #a16207;
+  --color-warn-fg: #8a5300;
   --color-warn-bg: #fef8e9;
   --color-warn-border: #fce3a9;
 
@@ -79,56 +79,58 @@
   --color-info-bg: #e8f5fd;
   --color-info-border: #a5d8fa;
 
-  --shadow-elevation: 0 2px 10px rgba(18, 22, 60, 0.10), 0 1px 3px rgba(18, 22, 40, 0.06);
+  --shadow-elevation: 0 8px 24px -6px rgba(20, 23, 31, 0.14), 0 2px 6px rgba(20, 23, 31, 0.06);
 }
 
+/* Screens only: paper is always printed in the light colours. */
+@media not print {
 :root[data-theme="dark"] {
-  --card: #121829;
+  --card: #161920;
   --ring: #8da0ff;
-  --input: #1b2338;
-  --muted: #151b2c;
-  --accent: #151d3d;
-  --border: #232c42;
+  --input: #1f232c;
+  --muted: #1f232c;
+  --accent: #1d2340;
+  --border: #282d38;
   --chart-1: #8da0ff;
   --chart-2: #00b87a;
   --chart-3: #f7b928;
   --chart-4: #17bf63;
   --chart-5: #e0245e;
-  --popover: #0b0f1a;
+  --popover: #0f1115;
   --primary: #8da0ff;
-  --sidebar: #121829;
-  --secondary: #eef1f7;
-  --background: #0b0f1a;
-  --foreground: #e8ebf3;
+  --sidebar: #161920;
+  --secondary: #eceef3;
+  --background: #0f1115;
+  --foreground: #eceef3;
   --destructive: #f4212e;
   --shadow-color: rgba(0,0,10,0.5);
   --sidebar-ring: #8da0ff;
-  --sidebar-accent: #151d3d;
-  --sidebar-border: #34405c;
-  --card-foreground: #d6dbe8;
+  --sidebar-accent: #1d2340;
+  --sidebar-border: #6b7485;
+  --card-foreground: #eceef3;
   --sidebar-primary: #8da0ff;
-  --muted-foreground: #9aa4b8;
+  --muted-foreground: #a0a8b8;
   --accent-foreground: #8da0ff;
-  --popover-foreground: #e8ebf3;
-  --primary-foreground: #0b0f1a;
-  --sidebar-foreground: #d6dbe8;
-  --secondary-foreground: #0b0f1a;
+  --popover-foreground: #eceef3;
+  --primary-foreground: #0f1115;
+  --sidebar-foreground: #eceef3;
+  --secondary-foreground: #0f1115;
   --destructive-foreground: #ffffff;
   --sidebar-accent-foreground: #8da0ff;
-  --sidebar-primary-foreground: #0b0f1a;
+  --sidebar-primary-foreground: #0f1115;
 
   /* App Semantic Tokens (Dark) */
   --color-brand: #8da0ff;
-  --color-on-brand: #0b0f1a;
+  --color-on-brand: #0f1115;
   --color-brand-secondary: #8da0ff;
 
-  --color-bg: #0b0f1a;
-  --color-surface: #121829;
-  --color-surface-2: #1b2338;
-  --color-text: #eef1f7;
-  --color-text-muted: #9aa4b8;
-  --color-border-hairline: #232c42;
-  --color-border-strong: #34405c;
+  --color-bg: #0f1115;
+  --color-surface: #161920;
+  --color-surface-2: #1f232c;
+  --color-text: #eceef3;
+  --color-text-muted: #a0a8b8;
+  --color-border-hairline: #282d38;
+  --color-border-strong: #6b7485;
 
   /* Status (Dark) */
   --color-ok-fg: #22c55e;
@@ -149,43 +151,7 @@
 
   --shadow-elevation: 0 4px 20px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
 }
-
-.dark {
-  --card: #121829;
-  --ring: #8da0ff;
-  --input: #1b2338;
-  --muted: #151b2c;
-  --accent: #151d3d;
-  --border: #232c42;
-  --chart-1: #8da0ff;
-  --chart-2: #00b87a;
-  --chart-3: #f7b928;
-  --chart-4: #17bf63;
-  --chart-5: #e0245e;
-  --popover: #0b0f1a;
-  --primary: #8da0ff;
-  --sidebar: #121829;
-  --secondary: #eef1f7;
-  --background: #0b0f1a;
-  --foreground: #e8ebf3;
-  --destructive: #f4212e;
-  --shadow-color: rgba(0,0,10,0.5);
-  --sidebar-ring: #8da0ff;
-  --sidebar-accent: #151d3d;
-  --sidebar-border: #34405c;
-  --card-foreground: #d6dbe8;
-  --sidebar-primary: #8da0ff;
-  --muted-foreground: #9aa4b8;
-  --accent-foreground: #8da0ff;
-  --popover-foreground: #e8ebf3;
-  --primary-foreground: #0b0f1a;
-  --sidebar-foreground: #d6dbe8;
-  --secondary-foreground: #0b0f1a;
-  --destructive-foreground: #ffffff;
-  --sidebar-accent-foreground: #8da0ff;
-  --sidebar-primary-foreground: #0b0f1a;
 }
-
 
 @theme inline {
   --color-card: var(--card);
@@ -261,16 +227,17 @@
 
   --shadow-elevation: var(--shadow-elevation);
 
-  --font-sans: "Fira Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --font-sans: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Fira Code", Consolas, "Liberation Mono", monospace;
   --font-serif: Georgia, Cambria, "Times New Roman", Times, serif;
-  --font-display: Georgia, "Newsreader", serif;
-  --font-heading: "Archivo", "Fira Sans", sans-serif;
+  --font-display: "Newsreader", Georgia, serif;
+  --font-heading: "Archivo", sans-serif;
 
   --radius-4: 4px;
   --radius-8: 8px;
-  --radius-12: 1.3rem;
-  --radius: 1.3rem;
+  --radius-12: 12px;
+  --radius-card: 10px;
+  --radius: 10px;
 
   --animate-enter-fast: 120ms ease-out;
   --animate-enter: 200ms ease-out;

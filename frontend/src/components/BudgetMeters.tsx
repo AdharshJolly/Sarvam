@@ -35,18 +35,18 @@ export function BudgetMeters({
   return (
     <section aria-labelledby="budget-h">
       <h2 id="budget-h" className="label mb-2">
-        Budget
+        Used against its limits
       </h2>
       <div className="flex flex-col gap-3">
         <Meter key="searches" label="Searches" used={usage.searches ?? 0} max={budget.max_searches} fmt={n} onClick={() => onOpenKind?.("searches")} />
-        <Meter key="fetches" label="Fetches" used={usage.fetches ?? 0} max={budget.max_fetches} fmt={n} onClick={() => onOpenKind?.("fetches")} />
-        <Meter key="llm" label="LLM calls" used={usage.llm_calls ?? 0} max={budget.max_llm_calls} fmt={n} onClick={() => onOpenKind?.("llm")} />
+        <Meter key="fetches" label="Pages read" used={usage.fetches ?? 0} max={budget.max_fetches} fmt={n} onClick={() => onOpenKind?.("fetches")} />
+        <Meter key="llm" label="AI calls" used={usage.llm_calls ?? 0} max={budget.max_llm_calls} fmt={n} onClick={() => onOpenKind?.("llm")} />
         {usage.cost_known ? (
-          <Meter key="cost" label="Cost (estimate)" used={usage.cost_usd ?? 0} max={budget.max_cost_usd} fmt={formatUsd} onClick={() => onOpenKind?.("cost")} />
+          <Meter key="cost" label="Cost, estimated" used={usage.cost_usd ?? 0} max={budget.max_cost_usd} fmt={formatUsd} onClick={() => onOpenKind?.("cost")} />
         ) : (
           <p key="cost" className="text-sm text-text-muted">
             Cost: not reported by the provider, so the cost cap cannot apply. Tokens used:{" "}
-            <span className="mono">{(usage.tokens ?? 0).toLocaleString()}</span>
+            <span className="tabular">{(usage.tokens ?? 0).toLocaleString()}</span>
           </p>
         )}
         <Meter key="time" label="Time" used={usage.elapsed_seconds ?? 0} max={budget.max_wall_seconds_soft} fmt={formatSeconds} onClick={() => onOpenKind?.("time")} />

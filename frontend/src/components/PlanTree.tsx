@@ -1,9 +1,11 @@
 import type { Dimension, EvidenceSlot, Task } from "@contracts/types";
+import { humanise } from "../lib/format";
 import { counted } from "../lib/terms";
-import { Badge } from "./ui/Badge";
+import { taskStatusView } from "./ChallengeList";
 import { EmptyState } from "./ui/EmptyState";
 import { Icon } from "./ui/Icon";
 
+/** The plan: each topic, the key points under it, what counts as enough, and the searches made. */
 export function PlanTree({
   dimensions,
   slots,
@@ -17,60 +19,50 @@ export function PlanTree({
     return <EmptyState title="No plan yet" why="The plan appears when the planner finishes." />;
   }
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex max-w-4xl flex-col gap-12">
       {dimensions.map((d) => (
-        <section key={d.id} className="flex flex-col gap-4">
-          <header>
-            <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <h4 className="text-lg font-bold">{d.name}</h4>
-              {d.critical ? <Badge>critical</Badge> : null}
-            </div>
-            {d.description ? (
-              <p className="text-[15px] leading-relaxed text-text-muted">
-                {d.description}
-              </p>
-            ) : null}
-          </header>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <section key={d.id}>
+          <h3 className="text-lg font-semibold text-text">{d.name}</h3>
+          {d.description ? <p className="mt-1 max-w-[70ch] text-text-muted">{d.description}</p> : null}
+          <ul className="mt-3 divide-y divide-border-hairline border-y border-border-hairline">
             {slots
               .filter((s) => s.dimension_id === d.id)
-              .map((s) => (
-                <div key={s.id} id={`slot-${s.id}`} className="flex flex-col rounded-[1.3rem] border border-border-hairline bg-surface p-4 transition-colors hover:border-border-strong">
-                  <div className="flex flex-wrap items-center gap-2 mb-2">
-                    <strong className="text-brand">{s.name}</strong>
-                    {s.critical ? <Badge>critical</Badge> : null}
-                    <Badge>{`needs ${counted("origin", s.min_independent ?? 2)}`}</Badge>
-                    {s.primary_ok ? <Badge title="One primary source is enough">one official source is enough</Badge> : null}
-                    {(s.attributes ?? []).map((a) => (
-                      <Badge key={a}>{a}</Badge>
-                    ))}
-                  </div>
-                  <p className="text-sm text-text-muted mb-4 leading-relaxed">
-                    {s.description}
-                  </p>
-                  
-                  {tasks.filter((t) => t.slot_id === s.id).length > 0 && (
-                    <div className="mt-auto pt-3 border-t border-border-hairline">
-                      <h5 className="text-sm font-semibold text-text-muted uppercase tracking-wider mb-2.5">Queries</h5>
-                      <ul className="flex flex-col gap-2">
-                        {tasks
-                          .filter((t) => t.slot_id === s.id)
-                          .map((t) => (
-                            <li key={t.id} className="flex items-start gap-2">
-                              <Icon name="Search" size={14} className="mt-1 shrink-0 text-brand" aria-hidden />
-                              <span className="flex-1 text-[13px] leading-tight">
-                                {t.query_text}
-                              </span>
-                              <Badge>{t.status ?? "pending"}</Badge>
-                            </li>
-                          ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              ))}
-          </div>
+              .map((s) => {
+                const searches = tasks.filter((t) => t.slot_id === s.id);
+                const looksFor = (s.attributes ?? []).map(humanise).join(", ");
+                return (
+                  <li key={s.id} id={`slot-${s.id}`} className="py-4">
+                    <h4 className="font-semibold text-text">{s.name}</h4>
+                    <p className="mt-0.5 max-w-[70ch]">{s.description}</p>
+                    <p className="mt-1.5 text-sm text-text-muted">
+                      {s.critical ? "Needed for the answer; " : ""}
+                      needs {counted("origin", s.min_independent ?? 2)}
+                      {s.primary_ok ? ", or one official source is enough" : ""}.{looksFor ? ` Looks for: ${looksFor}.` : ""}
+                    </p>
+                    {searches.length > 0 ? (
+                      <details className="disclosure mt-2 text-sm">
+                        <summary className="text-text-muted">
+                          {searches.length} {searches.length === 1 ? "search" : "searches"}
+                        </summary>
+                        <ul className="mt-1.5 flex flex-col gap-1.5 pl-4">
+                          {searches.map((t) => {
+                            const st = taskStatusView(t.status);
+                            return (
+                              <li key={t.id} className="flex items-start justify-between gap-4">
+                                <span>{t.query_text}</span>
+                                <span className={`flex shrink-0 items-center gap-1 ${st.tone}`}>
+                                  <Icon name={st.icon} size={14} aria-hidden /> {st.word}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </details>
+                    ) : null}
+                  </li>
+                );
+              })}
+          </ul>
         </section>
       ))}
     </div>

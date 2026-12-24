@@ -1,3 +1,4 @@
+import { GLOSSARY } from "@contracts/glossary";
 import { phaseName } from "../lib/labels";
 import type {
   BudgetUsage,
@@ -305,7 +306,7 @@ function applyEvent(v: RunView, e: Event): { view: RunView; note: Summarised } {
       const p = pl<StopDecidedPayload>(e);
       return {
         view: { ...v, stop: p.decision },
-        note: { kind: "phase", text: `Stop decided: ${p.decision.state} (${p.decision.termination_reason})` },
+        note: { kind: "phase", text: `${GLOSSARY.final_state[p.decision.state].label}. ${GLOSSARY.termination_reason[p.decision.termination_reason].label}` },
       };
     }
     case "report.draft": {
@@ -331,7 +332,7 @@ function applyEvent(v: RunView, e: Event): { view: RunView; note: Summarised } {
       const run = v.run
         ? { ...v.run, status: "completed" as const, stop_state: p.stop_state ?? null, termination_reason: p.termination_reason ?? null }
         : v.run;
-      return { view: { ...v, run }, note: { kind: "phase", text: `Run completed: ${p.stop_state ?? "no stop state"}` } };
+      return { view: { ...v, run }, note: { kind: "phase", text: p.stop_state ? GLOSSARY.final_state[p.stop_state].label : "Finished without a decision" } };
     }
     case "run.failed": {
       const p = pl<RunFailedPayload>(e);
@@ -410,6 +411,10 @@ export function reduce(view: RunView, action: RunAction): RunView {
         if (view.timeline.some((t) => t.id === e.id)) return view;
         return {
           ...view,
+          // Known only from events, not from /state, so a reopened run learns them from the replayed log.
+          passageCounts: next.passageCounts,
+          failure: next.failure,
+          nowReason: next.nowReason,
           timeline: [...view.timeline, item].sort((a, b) => a.id - b.id),
         };
       }

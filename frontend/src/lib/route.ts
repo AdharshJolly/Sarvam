@@ -5,9 +5,9 @@
  * is no router dependency: the app has one view per run plus a landing screen.
  */
 
-export const TAB_IDS = ["matrix", "evidence", "conflicts", "challenge", "report"] as const;
+export const TAB_IDS = ["report", "matrix", "evidence", "conflicts", "challenge"] as const;
 export type TabId = (typeof TAB_IDS)[number];
-export const DEFAULT_TAB: TabId = "matrix";
+export const DEFAULT_TAB: TabId = "report";
 
 export type PageId =
   | "landing"

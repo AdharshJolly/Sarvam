@@ -1,62 +1,55 @@
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ids only (C12, S4, run ids). Figures use the interface font with .tabular. */
 .mono {
   font-family: var(--font-mono);
   font-size: 0.875rem;
-  letter-spacing: -0.01em;
 }
 
+/* A quiet heading or field label: 14px, sentence case. */
 .label {
-  font-size: 0.875rem; /* 14px floor */
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--color-text-muted);
 }
 
-/* Polished Surface & Typography Utilities */
-
-.glass-card {
-  background-color: var(--card);
-  border: 1px solid var(--border);
-  box-shadow: 0 4px 20px -2px var(--shadow-color), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-radius: var(--radius);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+/* Long-form reading: lining figures, so years and amounts sit level with the text. */
+.font-display {
+  font-variant-numeric: lining-nums;
 }
 
-:root[data-theme="light"] .glass-card,
-:root:not(.dark) .glass-card {
-  box-shadow: 0 2px 12px -2px var(--shadow-color), 0 0 0 1px rgba(0, 0, 0, 0.02);
+.report h3,
+.balance {
+  text-wrap: balance;
+}
+.report p,
+.report li {
+  text-wrap: pretty;
 }
 
-.glass-card-hover:hover {
-  border-color: var(--ring);
-  box-shadow: 0 8px 30px -4px var(--shadow-color), 0 0 20px var(--shadow-color);
-  transform: translateY(-1px);
-}
-
-.hero-gradient-text {
-  background: linear-gradient(135deg, var(--foreground) 30%, var(--primary) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.brand-icon-gradient {
-  background: linear-gradient(135deg, var(--primary) 0%, var(--ring) 100%);
-}
-
-.brand-badge-pill {
-  display: inline-flex;
+/* Disclosure rows share one marker, drawn from the icon set's stroke. */
+.disclosure > summary {
+  display: flex;
+  cursor: pointer;
+  list-style: none;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.35rem 0.85rem;
-  border-radius: 9999px;
-  background: var(--accent);
-  color: var(--accent-foreground);
-  border: 1px solid var(--border);
-  box-shadow: 0 0 15px var(--shadow-color);
 }
-
-.cta-gradient-card {
-  background: linear-gradient(135deg, var(--accent) 0%, var(--card) 100%);
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure > summary::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  flex: none;
+  border-right: 1.75px solid currentColor;
+  border-bottom: 1.75px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 150ms ease-out;
+}
+.disclosure[open] > summary::before {
+  transform: rotate(45deg);
 }

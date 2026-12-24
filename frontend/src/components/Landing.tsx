@@ -1,39 +1,46 @@
 import { useEffect, useState } from "react";
+import { jumpTo } from "../lib/anchor";
 import { useAuth } from "../state/useAuth";
 import { ThemeToggle } from "./layout/ThemeToggle";
 import { Icon } from "./ui/Icon";
-import { InteractiveReportMock } from "./landing/InteractiveReportMock";
-import { QuoteGuardVisualizer } from "./landing/QuoteGuardVisualizer";
-import { RunPipelineScrolly } from "./landing/RunPipelineScrolly";
-import { TriangulationStation } from "./landing/TriangulationStation";
+import { Agreement } from "./landing/Agreement";
+import { QuoteCheck } from "./landing/QuoteCheck";
+import { ReportExcerpt } from "./landing/ReportExcerpt";
+import { Brand } from "./ui/Brand";
 
 const PRIMARY =
-  "inline-flex items-center gap-2 rounded-lg bg-brand px-6 py-3 text-sm font-semibold text-on-brand transition-opacity hover:opacity-90";
+  "inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-3 font-semibold text-on-brand hover:bg-brand/90";
 const SECONDARY =
-  "inline-flex items-center rounded-lg border border-border-strong px-5 py-3 text-sm font-semibold text-text transition-colors hover:bg-surface-2";
-const H2 = "font-heading text-3xl font-bold leading-tight tracking-tight text-text sm:text-4xl";
-const SECTION = "grid gap-8 border-t border-border-hairline py-12 sm:py-16 lg:grid-cols-[1fr_1.4fr] lg:gap-16";
+  "inline-flex items-center rounded-lg border border-border-strong bg-surface px-5 py-3 font-semibold text-text hover:bg-surface-2";
+const H2 = "balance text-3xl font-bold leading-tight tracking-tight text-text sm:text-4xl";
+const SECTION = "scroll-mt-16 grid gap-8 py-14 sm:py-24 lg:grid-cols-[1fr_1.4fr] lg:gap-16";
+
+const STEPS = [
+  { title: "Plan", body: "Breaks your question into the points a defensible answer needs." },
+  { title: "Find sources", body: "Searches the web and stores the pages it reads, so every later step points at the same text." },
+  { title: "Extract evidence", body: "Pulls facts out of those pages, each with the quote it came from." },
+  { title: "Check quotes", body: "Rejects any claim whose quote is not word for word on the stored page." },
+  { title: "Check independence", body: "Groups sources that repeat each other, so ten copies of one report count as one." },
+  { title: "Challenge", body: "Looks for evidence against its own findings, for a fixed number of rounds." },
+  { title: "Decide to stop", body: "Code, not the model, checks what is covered. Then it writes the report or says what is missing." },
+] as const;
 
 const LIMITS = [
   {
     term: "A real quote can come from a wrong source.",
     body: "The quote guard proves the words exist in the page. It cannot prove the page is right.",
-    icon: "AlertTriangle" as const,
   },
   {
     term: "It can only read what search finds.",
     body: "Paywalled and private material is out of reach, and coverage depends on the search provider.",
-    icon: "Search" as const,
   },
   {
     term: "Sometimes the answer is “not enough evidence.”",
     body: "That is the product working, and the gaps are named so you know where to look next.",
-    icon: "ShieldCheck" as const,
   },
   {
     term: "A replay is not a live run.",
     body: "Recorded runs are labelled as replays everywhere they appear.",
-    icon: "Clock" as const,
   },
 ] as const;
 
@@ -71,7 +78,7 @@ function Actions() {
   if (user) {
     return (
       <a href="#/workspace" className={PRIMARY}>
-        <span>Enter Research Workspace</span>
+        <span>Start research</span>
         <Icon name="ArrowRight" size={16} aria-hidden />
       </a>
     );
@@ -113,9 +120,7 @@ export function Landing() {
           scrolled ? "border-b border-border-hairline" : "border-b border-transparent"
         }`}
       >
-        <a href="#/" className="font-heading text-lg font-bold tracking-tight text-text">
-          Sarvam
-        </a>
+        <Brand />
         <nav aria-label="Page sections" className="hidden items-center gap-1 text-sm md:flex">
           {SECTIONS.map((s) => (
             <a
@@ -123,7 +128,7 @@ export function Landing() {
               href={`#${s.id}`}
               onClick={(e) => {
                 e.preventDefault();
-                document.getElementById(s.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                jumpTo(s.id);
               }}
               className="rounded-md px-3 py-2 font-medium text-text-muted transition-colors hover:bg-surface-2 hover:text-text"
             >
@@ -141,7 +146,7 @@ export function Landing() {
               <a href="#/signin" className="font-semibold text-text hover:underline">
                 Sign in
               </a>
-              <a href="#/register" className="rounded-lg bg-brand px-4 py-2 font-semibold text-on-brand hover:opacity-90">
+              <a href="#/register" className="rounded-lg bg-brand px-3.5 py-2 font-semibold text-on-brand hover:bg-brand/90">
                 Create account
               </a>
             </>
@@ -149,93 +154,84 @@ export function Landing() {
         </nav>
       </header>
 
-      <div>
-        {/* 1. HERO SECTION */}
-        <section className="grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
+      <main id="main-content">
+        <section className="grid items-center gap-12 py-12 sm:py-20 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-border-hairline bg-surface-2 px-3 py-1 text-sm font-semibold text-text-muted mb-6">
-              <span className="h-2 w-2 rounded-full bg-brand" />
-              <span>Evidence-First Autonomous Research Agent</span>
-            </div>
-            <h1 className="font-heading text-4xl font-bold leading-[1.05] tracking-tight text-text sm:text-5xl lg:text-6xl">
+            <h1 className="balance text-4xl font-bold leading-[1.05] tracking-tight text-text sm:text-5xl lg:text-6xl">
               Research that knows when it isn&apos;t done.
             </h1>
             <p className="mt-6 max-w-[52ch] text-lg leading-relaxed text-text-muted">
-              For analysts and consultants who have to defend an answer. Sarvam answers only where independent sources agree.
-              Every claim links to a stored passage and a verbatim quote. When the evidence falls short, it stops and says so.
+              For analysts and consultants who have to defend an answer. Every claim links to a quote on a stored page. When the
+              evidence falls short, Sarvam stops and says so.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Actions />
             </div>
           </div>
-          <InteractiveReportMock />
+          <ReportExcerpt />
         </section>
 
-        {/* 2. QUOTE GUARD OPTICAL COMPARATOR */}
-        <section className="border-t border-border-hairline py-12 sm:py-16">
-          <div className="max-w-[700px] mb-8">
+        <section className={SECTION}>
+          <div>
             <h2 className={H2}>No quote, no claim.</h2>
-            <p className="mt-4 leading-relaxed text-text-muted text-base">
-              A claim exists only if its quote appears word for word in a passage Sarvam stored. Citations come from stored
-              IDs, never from links a model typed.
+            <p className="mt-4 max-w-[48ch] leading-relaxed text-text-muted">
+              A claim exists only if its quote appears word for word on a page Sarvam stored. A close paraphrase is not enough. Links
+              come from stored records, never from an address a model typed.
             </p>
           </div>
-          <QuoteGuardVisualizer />
+          <QuoteCheck />
         </section>
 
-        {/* 3. SCROLL-TRIGGERED 7-STEP RUN PIPELINE */}
-        <section id="how" className="scroll-mt-16 border-t border-border-hairline py-12 sm:py-16">
-          <div className="max-w-[700px] mb-8">
-            <h2 className={H2}>How a run works.</h2>
-            <p className="mt-4 leading-relaxed text-text-muted text-base">
-              You ask one question. Sarvam works through the same steps every time, and each step leaves a record you can
-              open.
-            </p>
-          </div>
-          <RunPipelineScrolly />
+        <section id="how" className="scroll-mt-16 py-14 sm:py-24">
+          <h2 className={H2}>How a run works.</h2>
+          <p className="mt-4 max-w-[60ch] leading-relaxed text-text-muted">
+            You ask one question. Sarvam works through the same steps every time, and each step leaves a record you can open.
+          </p>
+          <ol className="mt-10 grid gap-x-16 border-t border-border-hairline lg:grid-cols-2">
+            {STEPS.map((s, i) => (
+              <li key={s.title} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2 border-b border-border-hairline py-5">
+                <span className="tabular font-semibold text-brand">{i + 1}</span>
+                <span>
+                  <span className="block font-semibold">{s.title}</span>
+                  <span className="mt-1 block max-w-[52ch] text-text-muted">{s.body}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
         </section>
 
-        {/* 4. TRIANGULATION ENGINE SIMULATOR */}
-        <section id="stops" className="grid scroll-mt-16 items-center gap-10 border-t border-border-hairline py-12 sm:py-16 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
-          <TriangulationStation />
+        <section id="stops" className={`${SECTION} items-center`}>
           <div>
             <h2 className={H2}>When sources don&apos;t cross, it stops.</h2>
-            <p className="mt-4 max-w-[52ch] leading-relaxed text-text-muted">
-              Whether to stop is decided by code, from stored coverage, open conflicts and challenge results. It is never
-              the model&apos;s own confidence. Conflicting numbers are shown side by side, not averaged.
+            <p className="mt-4 max-w-[48ch] leading-relaxed text-text-muted">
+              Whether to stop is decided by code, from what is covered, what conflicts and what survived a challenge. It is never the
+              model&apos;s own confidence. Conflicting numbers are shown side by side, not averaged.
             </p>
-            <div className="mt-6">
-              <p className="inline-block rounded-lg border border-bad-border bg-bad-bg px-4 py-3 text-sm font-semibold text-bad-fg">
-                Insufficient evidence: sources do not cross
-                <span className="ml-2 font-normal">(illustrative)</span>
-              </p>
-            </div>
+            <p className="mt-6 font-semibold text-bad-fg">
+              Insufficient evidence <span className="font-normal text-text-muted">is a result it can give you, with the gaps named.</span>
+            </p>
           </div>
+          <Agreement />
         </section>
 
-        {/* 5. LIMITS STATED PLAINLY */}
-        <section id="limits" className={`${SECTION} scroll-mt-16`}>
+        <section id="limits" className={SECTION}>
           <div>
             <h2 className={H2}>Limits, stated plainly.</h2>
             <p className="mt-4 max-w-[44ch] leading-relaxed text-text-muted">
               A tool you can defend is one that tells you where it stops being reliable.
             </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <dl className="divide-y divide-border-hairline border-y border-border-hairline">
             {LIMITS.map((l) => (
-              <div key={l.term} className="rounded-xl border border-border-hairline bg-surface p-5 shadow-xs">
-                <div className="flex items-center gap-2.5 text-brand">
-                  <Icon name={l.icon} size={16} aria-hidden />
-                  <h3 className="font-semibold text-text text-sm">{l.term}</h3>
-                </div>
-                <p className="mt-2.5 text-sm text-text-muted leading-relaxed">{l.body}</p>
+              <div key={l.term} className="py-5">
+                <dt className="font-semibold">{l.term}</dt>
+                <dd className="mt-1 max-w-[60ch] leading-relaxed text-text-muted">{l.body}</dd>
               </div>
             ))}
-          </div>
+          </dl>
         </section>
 
-        {/* 6. FAQ QUESTIONS */}
-        <section id="faq" className={`${SECTION} scroll-mt-16`}>
+        <section id="faq" className={SECTION}>
           <h2 className={H2}>Questions.</h2>
           <div className="divide-y divide-border-hairline border-y border-border-hairline">
             {FAQ.map((f) => (
@@ -263,14 +259,13 @@ export function Landing() {
           </div>
         </section>
 
-        {/* 7. FINAL ACTION SECTION */}
-        <section className="border-t border-border-hairline py-14 sm:py-20">
+        <section className="py-14 sm:py-24">
           <h2 className={H2}>Ask a question you have to defend.</h2>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Actions />
           </div>
         </section>
-      </div>
+      </main>
 
       <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-border-hairline py-6 text-sm text-text-muted">
         <p>© 2026 Sarvam</p>

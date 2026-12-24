@@ -5,6 +5,7 @@
 export function jumpTo(id: string): void {
   const el = document.getElementById(id);
   if (!el) return;
+  if (el instanceof HTMLDetailsElement) el.open = true;
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   el.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
   // Headings and sections are not focusable by default; make the jump land where keyboard users are.

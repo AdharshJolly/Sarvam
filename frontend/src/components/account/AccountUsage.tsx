@@ -1,7 +1,6 @@
 import type { UserUsage } from "@contracts/types";
 import { formatUsd } from "../../lib/format";
 import { Banner } from "../ui/Banner";
-import { Icon } from "../ui/Icon";
 
 export function roleLabel(role: "user" | "admin" | undefined): string {
   return role === "admin" ? "Administrator" : "Researcher";
@@ -24,13 +23,12 @@ export function AccountUsage({
   const pct = usage ? quotaPercent(usage) : null;
   const exhausted = usage?.quota_usd != null && (usage.remaining_usd ?? 0) <= 0;
   return (
-    <section className="rounded-xl border border-border-hairline bg-surface p-6" aria-labelledby="usage-h">
+    <section aria-labelledby="usage-h">
       <h2
         id="usage-h"
-        className="mb-4 flex items-center gap-2 text-base font-semibold uppercase tracking-wider text-text"
+        className="mb-3 text-xl font-semibold text-text"
       >
-        <Icon name="Coins" size={18} className="text-brand" aria-hidden />
-        Usage &amp; quota
+        Usage
       </h2>
       {error ? (
         <Banner tone="warn">Usage could not be loaded: {error}</Banner>
@@ -40,12 +38,12 @@ export function AccountUsage({
         </p>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="divide-y divide-border-hairline border-y border-border-hairline">
             <Tile label="Research runs" value={String(usage.run_count)} />
-            <Tile label="Metered cost" value={formatUsd(usage.cost_usd)} />
+            <Tile label="Cost so far" value={formatUsd(usage.cost_usd)} />
             <Tile
-              label="Quota"
-              value={usage.quota_usd == null ? "Unlimited" : formatUsd(usage.quota_usd)}
+              label="Limit"
+              value={usage.quota_usd == null ? "No limit" : formatUsd(usage.quota_usd)}
             />
           </div>
           {pct != null ? (
@@ -64,7 +62,7 @@ export function AccountUsage({
                 />
               </div>
               <p className="mt-1 text-sm text-text-muted">
-                {pct}% used · {formatUsd(usage.remaining_usd ?? 0)} remaining
+                {pct}% used, {formatUsd(usage.remaining_usd ?? 0)} remaining
               </p>
             </div>
           ) : null}
@@ -81,11 +79,9 @@ export function AccountUsage({
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-border-hairline bg-bg p-4">
-      <span className="mb-1 block text-sm font-medium uppercase tracking-wider text-text-muted">
-        {label}
-      </span>
-      <span className="mono text-lg font-semibold">{value}</span>
+    <div className="grid gap-x-4 py-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+      <span className="text-text-muted">{label}</span>
+      <span className="tabular">{value}</span>
     </div>
   );
 }

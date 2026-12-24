@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ActivityTimeline } from "../components/ActivityDock";
+import { ActivityTimeline } from "../components/ActivityTimeline";
 import { ChallengeList } from "../components/ChallengeList";
 import { PhaseStepper } from "../components/PhaseStepper";
 import { PlanTree } from "../components/PlanTree";

@@ -10,6 +10,7 @@ import {
 import { LG_MIN } from "../../lib/layout";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { useAuth } from "../../state/useAuth";
+import { AuthLayout } from "../auth/AuthLayout";
 import { ThemeToggle } from "../layout/ThemeToggle";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
@@ -145,7 +146,7 @@ export function AdminLayout({
         </div>
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border-hairline bg-surface/85 px-4 py-2 backdrop-blur-md">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border-hairline bg-surface px-4 py-2">
           <div className="flex items-center gap-2">
             <Button
               size="icon"
@@ -510,42 +511,14 @@ function HealthPage({ tick }: { tick: number }) {
 /** Gate screen: explicit states instead of a silent redirect. The server is the real gate. */
 export function AdminGate({ kind }: { kind: "signin" | "forbidden" }) {
   return (
-    <div className="min-h-screen bg-bg text-text flex flex-col">
-      <header className="h-16 border-b border-border-hairline bg-surface/90 backdrop-blur px-6 flex items-center justify-between sticky top-0 z-30">
-        <a href="#/" className="flex items-center gap-2 hover:opacity-90 transition-opacity">
-          <span className="font-bold text-xl tracking-tight text-text">SARVAM</span>
-        </a>
-        <ThemeToggle />
-      </header>
-      <main className="flex-1 flex items-center justify-center p-6">
-        <div className="w-full max-w-md bg-surface border border-border-hairline rounded-[1.3rem] p-7 sm:p-8 shadow-sm flex flex-col gap-4">
-          <div className="text-center">
-            <div className="w-12 h-12 rounded-xl bg-accent text-brand flex items-center justify-center mx-auto mb-4">
-              <Icon name="ShieldCheck" size={24} aria-hidden />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-text">Operator console</h1>
-          </div>
-          {kind === "signin" ? (
-            <>
-              <Banner tone="info">Sign in with an admin account to open the console.</Banner>
-              <a className="text-center font-medium text-brand hover:underline" href="#/signin">
-                Go to sign in
-              </a>
-            </>
-          ) : (
-            <>
-              <Banner tone="warn">This account does not have the admin role.</Banner>
-              <a className="text-center font-medium text-brand hover:underline" href="#/workspace">
-                Back to the workspace
-              </a>
-            </>
-          )}
-          <a href="#/" className="text-center text-sm text-text-muted hover:text-text transition-colors">
-            Back to home
-          </a>
-        </div>
-      </main>
-    </div>
+    <AuthLayout
+      title="Operator console"
+      intro={kind === "signin" ? "Sign in with an admin account to open the console." : "This account does not have the admin role."}
+    >
+      <a className="font-semibold text-brand underline" href={kind === "signin" ? "#/signin" : "#/workspace"}>
+        {kind === "signin" ? "Go to sign in" : "Back to the workspace"}
+      </a>
+    </AuthLayout>
   );
 }
 

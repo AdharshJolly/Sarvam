@@ -1,12 +1,12 @@
+import { plainStates } from "../lib/format";
 import type { Challenge, StopDecision, TerminationReason } from "@contracts/types";
+import { GLOSSARY } from "@contracts/glossary";
 import { buildHash } from "../lib/route";
+import { ReadingGuide } from "./ReadingGuide";
 import { Banner } from "./ui/Banner";
 import { Button } from "./ui/Button";
-import { Card } from "./ui/Card";
 import { Icon } from "./ui/Icon";
-import { GLOSSARY } from "@contracts/glossary";
-import { ReadingGuide } from "./ReadingGuide";
-import { finalStateChip, gloss } from "./ui/chips";
+import { TONE_TEXT, coverageChip, finalStateChip, gloss } from "./ui/chips";
 
 /** Plain sentence for why the run stopped (contracts/glossary.py). */
 export const terminationText = Object.fromEntries(
@@ -15,8 +15,6 @@ export const terminationText = Object.fromEntries(
     return [k, `${g.label}. ${g.meaning}`];
   }),
 ) as Record<TerminationReason, string>;
-
-const stateTone = { SUFFICIENT: "ok", SUFFICIENT_WITH_CAVEATS: "warn", INSUFFICIENT: "bad" } as const;
 
 export interface StopGap {
   slotId: string;
@@ -27,7 +25,7 @@ export interface StopGap {
   nextStep: string;
 }
 
-/** One line per gap: "Name: reason." then the next step. Shared by the stop card and the matrix summary. */
+/** One entry per gap: its name, why it is a gap, and the next step. */
 export function GapList({
   gaps,
   onOpenSlot,
@@ -39,39 +37,32 @@ export function GapList({
   onDigDeeper?: (gap: StopGap) => void;
 }) {
   return (
-    <ul className="space-y-3">
+    <ul className="flex flex-col gap-4">
       {gaps.map((g) => (
-        <li
-          key={g.slotId}
-          className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 rounded-md border border-border-hairline bg-surface-2 p-3"
-        >
-          <div className="flex-1 leading-snug">
-            <button
-              type="button"
-              className="mr-1 text-left font-semibold text-brand hover:underline"
-              onClick={() => onOpenSlot(g.slotId)}
-            >
-              {g.name}
-            </button>
-            <span className="text-text-muted">: {g.reason}.</span>
-            {g.nextStep ? (
-              <span className="mt-1 block text-text">
-                <span className="font-semibold">Next step:</span> {g.nextStep}
-              </span>
-            ) : null}
-          </div>
+        <li key={g.slotId} className="flex flex-col items-start gap-1">
+          <button
+            type="button"
+            className="text-left font-semibold text-text underline decoration-border-strong hover:text-brand"
+            onClick={() => onOpenSlot(g.slotId)}
+          >
+            {g.name}
+          </button>
+          <span className="text-text-muted">{g.reason}.</span>
+          {g.nextStep ? (
+            <span>
+              <span className="font-semibold">Next step:</span> {g.nextStep}
+            </span>
+          ) : null}
           {onDigDeeper ? (
-            <div className="mt-2 shrink-0 self-start sm:mt-0 sm:self-center">
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Icon name="Search" size={14} aria-hidden />}
-                title="Opens the new-run form with a question about this gap. Nothing runs until you press Start."
-                onClick={() => onDigDeeper(g)}
-              >
-                Dig deeper on this
-              </Button>
-            </div>
+            <Button
+              size="sm"
+              className="mt-1.5"
+              icon={<Icon name="Search" size={14} aria-hidden />}
+              title="Opens the new-run form with a question about this gap. Nothing runs until you press Start."
+              onClick={() => onDigDeeper(g)}
+            >
+              Dig deeper on this
+            </Button>
           ) : null}
         </li>
       ))}
@@ -81,52 +72,12 @@ export function GapList({
 
 /** Reasons where the run was cut short, so "complete" would overstate it. */
 const CUT_SHORT: TerminationReason[] = ["budget", "timeout", "user_stopped", "blocked"];
-const NO_CHALLENGE = CUT_SHORT;
 
-/** A count with its icon and word, so state is never colour alone. */
-function Tile({
-  count,
-  word,
-  icon,
-  tone,
-  href,
-}: {
-  count: number;
-  word: string;
-  icon: "Check" | "AlertTriangle" | "XOctagon";
-  tone: string;
-  href?: string;
-}) {
-  const content = (
-    <>
-      <span className="mono text-xl font-bold leading-none">{count}</span>
-      <span className="mt-1 flex items-center gap-1 text-sm font-semibold">
-        <Icon name={icon} size={14} aria-hidden />
-        <span>{word}</span>
-      </span>
-    </>
-  );
-  if (href) {
-    return (
-      <a
-        href={href}
-        className={`flex flex-1 flex-col items-center rounded-lg border px-3 py-2 transition-all hover:opacity-90 ${tone}`}
-      >
-        {content}
-      </a>
-    );
-  }
-  return (
-    <div className={`flex flex-1 flex-col items-center rounded-lg border px-3 py-2 ${tone}`}>
-      {content}
-    </div>
-  );
-}
+const H3 = "text-sm font-semibold text-text";
 
 /**
- * The verdict: the final state as a headline, why the run stopped, where
- * the critical slots stand, and what is still missing. The same card sits above the tabs and at the top
- * of the report. Announced once when it appears (aria-live).
+ * The verdict beside the answer: how far the evidence goes, where each key point stands, what is
+ * missing, why the run stopped and what could change the conclusion. Announced once when it appears.
  */
 export function StopCard({
   runId,
@@ -135,7 +86,6 @@ export function StopCard({
   challenges,
   onOpenSlot,
   onOpenConflicts,
-  onViewReport,
   onDigDeeper,
   counts,
 }: {
@@ -145,169 +95,105 @@ export function StopCard({
   challenges: Challenge[];
   onOpenSlot: (slotId: string) => void;
   onOpenConflicts: () => void;
-  onViewReport?: () => void;
   onDigDeeper?: (gap: StopGap) => void;
   counts?: { GREEN: number; AMBER: number; RED: number };
 }) {
-  const crit = counts ?? stop.critical_slots ?? { GREEN: 0, AMBER: 0, RED: 0 };
+  const stored = stop.critical_slots as Record<string, number> | undefined;
+  const count = (s: "GREEN" | "AMBER" | "RED") => counts?.[s] ?? stored?.[s] ?? stored?.[s.toLowerCase()] ?? 0;
   const openConflicts = stop.open_conflicts ?? 0;
   const rounds = stop.challenge_rounds_completed ?? 0;
-  const challengeSkipped = NO_CHALLENGE.includes(stop.termination_reason) && rounds === 0;
+  const cutShort = CUT_SHORT.includes(stop.termination_reason);
   const wouldChange = challenges.filter((c) => c.would_change_if);
   const weakened = challenges.filter((c) => c.outcome === "weakened").length;
   const caveats = stop.caveats ?? [];
-  const tone = stateTone[stop.state] ?? "ok";
-  const heading = CUT_SHORT.includes(stop.termination_reason) ? "Research stopped" : "Research complete";
-  const missing = gaps.length > 0 || caveats.length > 0;
-
-  const statusColor =
-    tone === "ok" ? "text-ok-fg" : tone === "warn" ? "text-warn-fg" : "text-bad-fg";
-  const badgeBg =
-    tone === "ok"
-      ? "bg-ok-bg text-ok-fg border-ok-border"
-      : tone === "warn"
-      ? "bg-warn-bg text-warn-fg border-warn-border"
-      : "bg-bad-bg text-bad-fg border-bad-border";
+  const chip = finalStateChip(stop.state);
 
   return (
-    <Card as="section" aria-live="polite" aria-label="Stop decision" frame={tone} className="overflow-hidden">
-      {/* Refined Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border-hairline bg-surface p-5 sm:p-6">
-        <div className="flex items-start gap-3.5">
-          <div className="mt-0.5">
-            <Icon name={finalStateChip(stop.state).icon} size={28} className={statusColor} aria-hidden />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className={`inline-flex items-center px-2 py-0.5 rounded text-sm font-mono font-medium border ${badgeBg}`}>
-                <span className="uppercase">{heading}</span>
-              </span>
-            </div>
-            <h2 className={`font-display text-2xl sm:text-3xl font-bold leading-tight ${statusColor}`}>
-              {gloss("final_state", stop.state).label}
-            </h2>
-            <p className="mt-1 text-sm sm:text-base text-text-muted leading-relaxed max-w-2xl font-normal">
-              {gloss("final_state", stop.state).meaning}
-            </p>
-          </div>
+    <section aria-live="polite" aria-label="Stop decision" className="flex flex-col gap-6 text-sm leading-relaxed text-text">
+      <div>
+        <div className={`flex items-start gap-2 ${TONE_TEXT[chip.tone]}`}>
+          <Icon name={chip.icon} size={20} className="mt-0.5 shrink-0" aria-hidden />
+          <h2 className="balance text-lg font-bold leading-snug">{gloss("final_state", stop.state).label}</h2>
         </div>
-
-        {onViewReport ? (
-          <Button
-            variant="primary"
-            size="md"
-            icon={<Icon name="ArrowRight" size={16} aria-hidden />}
-            onClick={onViewReport}
-          >
-            View report
-          </Button>
-        ) : null}
+        <p className="mt-1.5 text-text-muted">{gloss("final_state", stop.state).meaning}</p>
       </div>
 
-      {/* Top Details Row */}
-      <div className="grid grid-cols-1 gap-6 p-5 sm:p-6 md:grid-cols-2">
-        {/* Column 1: Why the research stopped */}
-        <section aria-labelledby="stop-why" className="space-y-2">
-          <h3 id="stop-why" className="font-mono text-sm tracking-wider uppercase text-text-muted">
-            Why the research stopped
-          </h3>
-          <p className="text-sm sm:text-base text-text leading-relaxed font-normal">
-            {terminationText[stop.termination_reason]}
-          </p>
-          {challengeSkipped ? (
-            <div className="mt-2">
-              <Banner tone="warn">The challenge round was not completed</Banner>
-            </div>
-          ) : (
-            <p className="text-sm text-text-muted font-mono pt-1">
-              Challenge: {rounds} round{rounds === 1 ? "" : "s"} completed.{" "}
-              {weakened === 0 ? "No weakened conclusions." : `${weakened} conclusion${weakened === 1 ? "" : "s"} weakened.`}
-            </p>
-          )}
-        </section>
+      <section aria-labelledby="stop-slots">
+        <h3 id="stop-slots" className={H3}>
+          Key points checked
+        </h3>
+        <ul className="mt-2 divide-y divide-border-hairline border-y border-border-hairline">
+          {(["GREEN", "AMBER", "RED"] as const).map((s) => {
+            const c = coverageChip(s);
+            const n = count(s);
+            return (
+              <li key={s}>
+                <a href={buildHash(runId, "matrix")} className="group flex items-center gap-2 py-2 hover:text-brand">
+                  <Icon name={c.icon} size={16} className={n > 0 ? TONE_TEXT[c.tone] : "text-text-muted"} aria-hidden />
+                  <span className="flex-1 group-hover:underline">{c.label}</span>
+                  <span className={`tabular font-semibold ${n > 0 ? "" : "text-text-muted"}`}>{n}</span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+        {openConflicts === 0 ? (
+          <p className="mt-2 text-text-muted">No unexplained disagreements between sources.</p>
+        ) : (
+          <button type="button" className="mt-2 text-left font-medium text-bad-fg underline" onClick={onOpenConflicts}>
+            {openConflicts} {openConflicts === 1 ? "disagreement" : "disagreements"} between sources not yet explained
+          </button>
+        )}
+      </section>
 
-        {/* Column 2: Critical slots */}
-        <section aria-labelledby="stop-slots" className="space-y-2">
-          <h3 id="stop-slots" className="font-mono text-sm tracking-wider uppercase text-text-muted">
-            Key points
-          </h3>
-          <div className="flex gap-2">
-            <Tile
-              count={(crit as any).GREEN ?? (crit as any).green ?? 0}
-              word={gloss("coverage_state", "GREEN").label}
-              icon="Check"
-              tone="border-ok-border bg-ok-bg/50 text-ok-fg"
-              href={buildHash(runId, "matrix")}
-            />
-            <Tile
-              count={(crit as any).AMBER ?? (crit as any).amber ?? 0}
-              word={gloss("coverage_state", "AMBER").label}
-              icon="AlertTriangle"
-              tone="border-warn-border bg-warn-bg/50 text-warn-fg"
-              href={buildHash(runId, "matrix")}
-            />
-            <Tile
-              count={(crit as any).RED ?? (crit as any).red ?? 0}
-              word={gloss("coverage_state", "RED").label}
-              icon="XOctagon"
-              tone="border-bad-border bg-bad-bg/50 text-bad-fg"
-              href={buildHash(runId, "matrix")}
-            />
+      <section aria-labelledby="stop-missing">
+        <h3 id="stop-missing" className={H3}>
+          What is missing
+        </h3>
+        {gaps.length > 0 || caveats.length > 0 ? (
+          <div className="mt-2 flex flex-col gap-4">
+            {gaps.length > 0 ? <GapList gaps={gaps} onOpenSlot={onOpenSlot} onDigDeeper={onDigDeeper} /> : null}
+            {caveats.length > 0 ? (
+              <ul className="list-disc space-y-1 pl-4 text-text-muted">
+                {caveats.map((c) => (
+                  <li key={c}>{plainStates(c)}</li>
+                ))}
+              </ul>
+            ) : null}
           </div>
-          {openConflicts === 0 ? (
-            <p className="pt-1 text-sm font-mono text-text-muted">No unexplained disagreements between sources.</p>
-          ) : (
-          <p className="pt-1 text-sm font-mono">
-            <button
-              type="button"
-              className="text-text-muted hover:text-brand transition-colors underline font-medium"
-              onClick={onOpenConflicts}
-            >
-              {openConflicts} {openConflicts === 1 ? "disagreement" : "disagreements"} between sources not yet explained
-            </button>
+        ) : (
+          <p className="mt-1 text-text-muted">No critical gaps or caveats.</p>
+        )}
+      </section>
+
+      <section aria-labelledby="stop-why">
+        <h3 id="stop-why" className={H3}>
+          {cutShort ? "Research stopped" : "Research complete"}
+        </h3>
+        <p className="mt-1 text-text-muted">{terminationText[stop.termination_reason]}</p>
+        {cutShort && rounds === 0 ? (
+          <div className="mt-2">
+            <Banner tone="warn">The challenge round was not completed</Banner>
+          </div>
+        ) : (
+          <p className="mt-1 text-text-muted">
+            It tried to disprove its own answer in {rounds} round{rounds === 1 ? "" : "s"}.{" "}
+            {weakened === 0 ? "No weakened conclusions." : `${weakened} conclusion${weakened === 1 ? "" : "s"} weakened.`}
           </p>
-          )}
-        </section>
-      </div>
+        )}
+      </section>
 
-      {/* Bottom Details Row: What is missing & Challenges */}
-      <div className="border-t border-border-hairline p-5 sm:p-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-        <section aria-labelledby="stop-missing" className="space-y-2">
-          <h3 id="stop-missing" className="font-mono text-sm tracking-wider uppercase text-text-muted">
-            What is missing
-          </h3>
-          {missing ? (
-            <div className="space-y-2 text-sm text-text">
-              {gaps.length > 0 ? <GapList gaps={gaps} onOpenSlot={onOpenSlot} onDigDeeper={onDigDeeper} /> : null}
-              {caveats.length > 0 ? (
-                <ul className="list-disc pl-4 space-y-1 text-text-muted">
-                  {caveats.map((c) => (
-                    <li key={c}>{c}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          ) : (
-            <p className="text-sm text-text-muted">No critical gaps or caveats.</p>
-          )}
-        </section>
-
-        <section aria-labelledby="stop-change" className="space-y-2">
-          <h3 id="stop-change" className="font-mono text-sm tracking-wider uppercase text-text-muted">
-            What could change this conclusion
-          </h3>
-          {wouldChange.length > 0 ? (
-            <ul className="list-disc pl-4 space-y-1 text-sm text-text-muted">
-              {wouldChange.map((c) => (
-                <li key={c.id}>{c.would_change_if}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-text-muted">No specific challenges would change this conclusion.</p>
-          )}
-        </section>
-      </div>
+      {wouldChange.length > 0 ? (
+        <details className="disclosure">
+          <summary className={H3}>What could change this conclusion ({wouldChange.length})</summary>
+          <ul className="mt-2 list-disc space-y-1.5 pl-4 text-text-muted">
+            {wouldChange.map((c) => (
+              <li key={c.id}>{c.would_change_if}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       <ReadingGuide />
-    </Card>
+    </section>
   );
 }

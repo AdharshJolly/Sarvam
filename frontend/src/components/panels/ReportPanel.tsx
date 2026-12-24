@@ -1,36 +1,77 @@
-import { termTitle } from "../../lib/terms";
 import type { ReportView } from "@contracts/types";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { runApi } from "../../api";
 import { ApiError } from "../../api/client";
-import { formatRunCost } from "../../lib/format";
-import { buildHash } from "../../lib/route";
+import { onAnchorClick } from "../../lib/anchor";
+import { formatDateTime, formatRunCost } from "../../lib/format";
 import { collectCitationIds, parseReport, readableMarkdown, unresolvedCitations } from "../../lib/reportMarkdown";
 import type { ReportNode } from "../../lib/reportMarkdown";
+import { layoutReport, screenMarkdown } from "../../lib/reportSections";
+import { buildHash } from "../../lib/route";
+import { termTitle } from "../../lib/terms";
 import { useEvidence } from "../../state/EvidenceContext";
 import { openConflictCount } from "../../state/selectors";
 import { errorText, useSession } from "../../state/useRunSession";
+import type { MeterKind } from "../BudgetMeters";
+import { RunProgress } from "../RunProgress";
 import { ReportBody } from "../report/ReportBody";
 import { type ContentsEntry, ReportContents } from "../report/ReportContents";
 import { RunMetadata, SourcesCited } from "../report/ReportMeta";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
-import { Card } from "../ui/Card";
 import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/Icon";
-import { Skeleton } from "../ui/Skeleton";
+import { SkeletonLines } from "../ui/Skeleton";
+import { TONE_TEXT, finalStateChip } from "../ui/chips";
+import { VerdictPanel } from "./VerdictPanel";
 
 /** The h2 and h3 headings of the report, with their position so each can be jumped to. */
 export function contentsEntries(nodes: ReportNode[]): ContentsEntry[] {
+  const { main, reference } = layoutReport(nodes);
   const out: ContentsEntry[] = [];
-  nodes.forEach((n, index) => {
-    if (n.type === "heading" && n.level > 1) out.push({ index, level: n.level, inline: n.inline });
-  });
+  for (const { index, node } of main) {
+    if (node.type === "heading" && node.level > 1) out.push({ index, level: node.level, inline: node.inline });
+  }
+  for (const r of reference) out.push({ index: r.index, level: 2, inline: [{ t: "text", text: r.title }] });
   return out;
 }
 
-/** The report tab: loads the stored report, then reads as a document with contents, sources and method. */
-export function ReportPanel() {
+/** Folded sections are part of the document, so they are opened for printing and closed again after. */
+function useOpenForPrint() {
+  useEffect(() => {
+    let opened: HTMLDetailsElement[] = [];
+    const before = () => {
+      opened = [...document.querySelectorAll<HTMLDetailsElement>(".print-area details:not([open])")];
+      for (const d of opened) d.open = true;
+    };
+    const after = () => {
+      for (const d of opened) d.open = false;
+    };
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
+}
+
+const LATEST = 5;
+
+/**
+ * The Answer tab. While the run is going it shows progress; once written, the report reads as a
+ * document with its contents on the left and the verdict on the right. The columns follow the room
+ * there is (container queries), so an open evidence drawer folds them without a layout of its own.
+ */
+export function ReportPanel({
+  onOpenMeter,
+  onOpenSlot,
+  onOpenConflicts,
+}: {
+  onOpenMeter: (k: MeterKind) => void;
+  onOpenSlot: (slotId: string) => void;
+  onOpenConflicts: () => void;
+}) {
   const { view, runId } = useSession();
   const ev = useEvidence();
   const [report, setReport] = useState<ReportView | null>(null);
@@ -67,17 +108,22 @@ export function ReportPanel() {
     };
   }, [runId, version]);
 
-  const nodes = useMemo(() => (report ? parseReport(report.markdown.replace(/^\*\*Assurance state:.*$/m, "").replace(/^## Method and run metadata[\s\S]*$/m, "")) : []), [report]);
+  const nodes = useMemo(() => (report ? parseReport(screenMarkdown(report.markdown)) : []), [report]);
   const resolvable = useMemo(() => new Set((report?.citations ?? []).map((c) => c.claim_id)), [report]);
   const unresolved = report ? unresolvedCitations(collectCitationIds(nodes), resolvable) : [];
   const headings = useMemo(() => contentsEntries(nodes), [nodes]);
   const dropped = report?.dropped_sentences ?? [];
 
+  useOpenForPrint();
+
+  const sourceOf = (claimId: string) => {
+    const cited = report?.citations?.find((c) => c.claim_id === claimId);
+    return cited ? (view.sources[cited.source_id]?.domain ?? null) : null;
+  };
   const preview = (claimId: string) => {
     const claim = view.claims[claimId];
     if (!claim) return null;
-    const cited = report?.citations?.find((c) => c.claim_id === claimId);
-    const domain = cited ? view.sources[cited.source_id]?.domain : undefined;
+    const domain = sourceOf(claimId);
     const quote = claim.quote.length > 180 ? `${claim.quote.slice(0, 177)}...` : claim.quote;
     return `"${quote}"${domain ? ` (${domain})` : ""}`;
   };
@@ -92,85 +138,136 @@ export function ReportPanel() {
     URL.revokeObjectURL(url);
   };
 
-  const metaRows: [string, React.ReactNode][] = report
+  const link = (tab: "evidence" | "conflicts" | "challenge", text: ReactNode) => (
+    <a href={buildHash(report?.run_id ?? "", tab)} className="underline decoration-border-strong hover:text-brand">
+      {text}
+    </a>
+  );
+  const metaRows: [string, ReactNode][] = report
     ? [
-        ["Mode", view.run?.mode ?? "unknown"],
-        ["Run", report.run_id],
+        ["Mode", view.run?.mode === "REPLAY" ? "Replay of a recorded run" : "Live"],
+        ["Run", <span key="run" className="mono">{report.run_id}</span>],
         ["Report version", String(report.version)],
-        ["Started", view.run?.started_at ?? "unknown"],
-        ["Sources", <a href={buildHash(report.run_id, "evidence")} className="underline hover:text-brand transition-colors">{Object.keys(view.sources).length}</a>],
+        ["Started", view.run ? formatDateTime(view.run.started_at) : "unknown"],
+        ["Sources", link("evidence", Object.keys(view.sources).length)],
         [termTitle("origin", 2), Object.keys(view.origins).length], // no list exists
-        ["Verified statements", <a href={buildHash(report.run_id, "evidence")} className="underline hover:text-brand transition-colors">{Object.keys(view.claims).length}</a>],
-        ["Rejected by quote guard", <a href={buildHash(report.run_id, "evidence")} className="underline hover:text-brand transition-colors">{view.rejectedClaims.length}</a>],
-        ["Conflicts (open / total)", <a href={buildHash(report.run_id, "conflicts")} className="underline hover:text-brand transition-colors">{openConflictCount(view)} / {Object.keys(view.conflicts).length}</a>],
-        ["Challenges", <a href={buildHash(report.run_id, "challenge")} className="underline hover:text-brand transition-colors">{Object.keys(view.challenges).length}</a>],
-        // Cost/LLM timeline requires an AppShell callback which isn't currently passed.
-        ["Cost / LLM calls / tokens", `${formatRunCost(view.usage)} / ${view.usage.llm_calls ?? 0} / ${(view.usage.tokens ?? 0).toLocaleString()}`],
+        ["Verified statements", link("evidence", Object.keys(view.claims).length)],
+        ["Statements rejected: quote not found", link("evidence", view.rejectedClaims.length)],
+        ["Disagreements, open of total", link("conflicts", `${openConflictCount(view)} of ${Object.keys(view.conflicts).length}`)],
+        ["Challenges", link("challenge", Object.keys(view.challenges).length)],
+        ["Cost", formatRunCost(view.usage)],
+        ["AI calls and tokens", `${view.usage.llm_calls ?? 0} calls, ${(view.usage.tokens ?? 0).toLocaleString()} tokens`],
       ]
     : [];
 
+  const running = view.run?.status === "running" || view.run?.status === "queued";
+  const verdict = <VerdictPanel onOpenSlot={onOpenSlot} onOpenConflicts={onOpenConflicts} />;
+
+  if (!report) {
+    if (state === "loading") return <SkeletonLines rows={8} label="Loading report..." />;
+    if (state === "error") return <Banner tone="bad">Could not load the report: {err}</Banner>;
+    const found = Object.values(view.claims)
+      .slice(-LATEST)
+      .reverse()
+      .map((c) => ({ id: c.id, text: c.text }));
+    return (
+      <div className="flex flex-col gap-10">
+        {running ? (
+          <RunProgress
+            current={view.phase}
+            now={view.nowReason || "Waiting for the first step..."}
+            live
+            usage={view.usage}
+            budget={view.run?.budget}
+            onOpenMeter={onOpenMeter}
+            found={found}
+            onOpenStatement={(id) => ev.open([id])}
+          />
+        ) : (
+          <EmptyState
+            icon="AlignLeft"
+            title="This run has no written answer"
+            why="It ended before the report was written. What it collected is on the Coverage and Evidence tabs."
+          />
+        )}
+        <div className="max-w-xl">{verdict}</div>
+      </div>
+    );
+  }
+
+  const chip = view.stop ? finalStateChip(view.stop.state) : null;
   return (
-    <div className="flex flex-col gap-4">
-      {state === "loading" ? (
-        <Card pad="lg" role="status" aria-live="polite" className="flex flex-col gap-3">
-          <span className="sr-only">Loading report...</span>
-          <Skeleton className="h-7 w-2/3" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-11/12" />
-          <Skeleton className="mt-3 h-5 w-1/4" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-4/5" />
-        </Card>
-      ) : null}
-      {state === "missing" ? (
-        <EmptyState
-          icon="AlignLeft"
-          title="The report is written after the stop decision"
-          why={`Current phase: ${view.phase ? view.phase.replace("_", " ") : "not started"}.`}
-        />
-      ) : null}
-      {state === "error" ? <Banner tone="bad">Could not load the report: {err}</Banner> : null}
-      {report ? (
-        <div className="grid gap-6 xl:grid-cols-[13rem_1fr]">
-          <ReportContents headings={headings} />
-          <div className="print-area flex min-w-0 flex-col gap-4">
-            <Card as="article" pad="lg" className="report">
-              <div className="no-print mb-5 flex flex-wrap items-center gap-2 border-b border-border-hairline pb-4">
-                <p className="label mr-auto">Report v{report.version}</p>
-                <Button icon={<Icon name="FileText" size={16} aria-hidden />} onClick={download}>
-                  Download Markdown
-                </Button>
-                <Button variant="ghost" icon={<Icon name="Download" size={16} aria-hidden />} onClick={() => window.print()}>
-                  Save as PDF
-                </Button>
+    <div className="@container">
+      <div className="grid gap-x-12 gap-y-12 @4xl:grid-cols-[minmax(0,1fr)_17rem] @6xl:grid-cols-[11rem_minmax(0,1fr)_18rem]">
+        <div className="no-print hidden @6xl:block">
+          <div className="sticky top-32 max-h-[calc(100dvh-9rem)] overflow-y-auto">
+            <ReportContents headings={headings} />
+          </div>
+        </div>
+
+        <div className="print-area min-w-0 @6xl:mx-auto">
+          <p className="hidden pb-4 text-2xl font-bold print:block">{view.run?.question}</p>
+          <article className="report">
+            {chip ? (
+              <p className={`mb-6 flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold print:flex @4xl:hidden ${TONE_TEXT[chip.tone]}`}>
+                <Icon name={chip.icon} size={18} className="shrink-0" aria-hidden />
+                {chip.label}
+                <a href="#verdict" onClick={onAnchorClick("verdict")} className="no-print text-sm font-normal text-text-muted underline">
+                  Why, and what is missing
+                </a>
+              </p>
+            ) : null}
+            {unresolved.length > 0 ? (
+              <div className="mb-6">
+                <Banner tone="warn">
+                  {unresolved.length} unresolved citation(s): {unresolved.join(", ")}
+                </Banner>
               </div>
-              {unresolved.length > 0 ? (
-                <div className="mb-4">
-                  <Banner tone="warn">
-                    {unresolved.length} unresolved citation(s): {unresolved.join(", ")}
-                  </Banner>
-                </div>
-              ) : null}
-              <ReportBody nodes={nodes} resolvable={resolvable} onCite={(id) => ev.open([id])} preview={preview} />
-              {dropped.length > 0 ? (
-                <details className="no-print mt-6 rounded-md bg-surface-2 p-3">
-                  <summary className="cursor-pointer font-semibold">Removed by the report verifier ({dropped.length})</summary>
-                  <p className="mt-1 text-sm text-text-muted">These sentences had no stored statement behind them, so they were left out of the report.</p>
-                  <ul className="mt-2 list-disc pl-6 text-base">
-                    {dropped.map((s, i) => (
-                      <li key={i}>{s}</li>
-                    ))}
-                  </ul>
-                </details>
-              ) : null}
-            </Card>
+            ) : null}
+            <ReportBody
+              nodes={nodes}
+              resolvable={resolvable}
+              onCite={(id) => ev.open([id])}
+              onOpen={ev.open}
+              preview={preview}
+              sourceOf={sourceOf}
+            />
+          </article>
+          <div className="max-w-[78ch]">
             <SourcesCited cited={report.citations ?? []} onOpenClaim={(id) => ev.open([id])} />
             <div className="no-print">
+              {dropped.length > 0 ? (
+                <details className="disclosure border-b border-border-hairline py-3">
+                  <summary className="text-base font-semibold text-text">Left out by the final check ({dropped.length})</summary>
+                  <div className="pl-4 pt-2 text-sm">
+                    <p className="text-text-muted">These sentences had no stored statement behind them, so they were left out of the report.</p>
+                    <ul className="mt-2 list-disc space-y-1.5 pl-4">
+                      {dropped.map((s, i) => (
+                        <li key={i}>{s}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </details>
+              ) : null}
               <RunMetadata rows={metaRows} />
             </div>
           </div>
         </div>
-      ) : null}
+
+        <aside id="verdict" aria-label="How far the evidence goes" className="no-print scroll-mt-32">
+          <div className="@4xl:sticky @4xl:top-32 @4xl:max-h-[calc(100dvh-9rem)] @4xl:overflow-y-auto">
+            {verdict}
+            <div className="mt-6 flex flex-wrap gap-2 border-t border-border-hairline pt-6">
+              <Button size="sm" icon={<Icon name="Download" size={14} aria-hidden />} onClick={() => window.print()}>
+                Save as PDF
+              </Button>
+              <Button size="sm" icon={<Icon name="FileText" size={14} aria-hidden />} onClick={download}>
+                Download Markdown
+              </Button>
+            </div>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

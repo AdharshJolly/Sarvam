@@ -29,7 +29,7 @@ export function Banner({ tone, icon, children }: { tone: BannerTone; icon?: Icon
   const iconName: IconName = icon || defaultIcon;
 
   return (
-    <div role="alert" className={`flex items-start gap-2 rounded-md border p-3 font-medium ${colorClasses}`}>
+    <div role="alert" className={`flex items-start gap-2 rounded-lg border p-3 ${colorClasses}`}>
       <Icon name={iconName} size={18} className="mt-0.5 shrink-0" aria-hidden />
       <div>{children}</div>
     </div>

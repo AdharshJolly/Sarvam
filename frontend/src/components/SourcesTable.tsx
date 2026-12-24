@@ -1,27 +1,37 @@
 import { failReasonText } from "../lib/labels";
 import type { Source } from "@contracts/types";
 import { useMemo, useState } from "react";
-import { ageBucket, domainOf, safeHref } from "../lib/format";
+import { ageBucket, domainOf, formatDate, safeHref, sentence } from "../lib/format";
 import { Badge } from "./ui/Badge";
 import { EmptyState } from "./ui/EmptyState";
 import { Icon } from "./ui/Icon";
 import { StateChip } from "./ui/StateChip";
 import { sourceStatusChip } from "./ui/chips";
-import { termTitle } from "../lib/terms";
 
 export type SortKey = "id" | "domain" | "type" | "tier" | "status" | "freshness" | "origin" | "passages";
 export type SortDir = "asc" | "desc";
 
 const COLUMNS: Array<{ key: SortKey; label: string }> = [
-  { key: "id", label: "ID" },
-  { key: "domain", label: "Domain" },
+  { key: "domain", label: "Source" },
   { key: "type", label: "Type" },
-  { key: "tier", label: "Tier" },
+  { key: "tier", label: "Authority" },
+  { key: "freshness", label: "Published" },
   { key: "status", label: "Status" },
-  { key: "freshness", label: "Freshness" },
-  { key: "origin", label: termTitle("origin") },
   { key: "passages", label: "Passages" },
 ];
+
+/** Backend tiers: 1 is a primary or official source, 3 the weakest. */
+const TIER: Record<number, string> = { 1: "High", 2: "Medium", 3: "Low" };
+
+/** The part of the address after the domain, which is what tells two pages of one site apart. */
+function pathOf(url: string): string {
+  try {
+    const u = new URL(url);
+    return decodeURI(u.pathname + u.search);
+  } catch {
+    return url;
+  }
+}
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -80,10 +90,10 @@ export function SourcesTable({
   const toggle = (key: SortKey) => setSort((cur) => (cur?.key === key ? { key, dir: cur.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
 
   return (
-    <div className="max-h-[70vh] overflow-auto rounded-md border border-border-hairline">
-      <table className="w-full text-left text-base">
+    <div className="max-h-[75vh] overflow-auto border-y border-border-hairline">
+      <table className="w-full text-left text-sm">
         <caption className="sr-only">Sources found by the run. Column headings sort the table.</caption>
-        <thead className="sticky top-0 z-10 bg-surface-2">
+        <thead className="sticky top-0 z-10 bg-bg">
           <tr>
             {COLUMNS.map((c) => {
               const active = sort?.key === c.key;
@@ -92,7 +102,7 @@ export function SourcesTable({
                   <button
                     type="button"
                     onClick={() => toggle(c.key)}
-                    className="flex w-full items-center gap-1 whitespace-nowrap p-2 text-left transition-colors hover:text-brand-secondary pointer-coarse:min-h-11"
+                    className="flex w-full items-center gap-1 whitespace-nowrap py-2.5 pr-4 text-left hover:text-brand pointer-coarse:min-h-11"
                   >
                     {c.label}
                     <Icon name={active ? (sort.dir === "asc" ? "ChevronUp" : "ChevronDown") : "ChevronDown"} size={14} className={active ? "" : "opacity-30"} aria-hidden />
@@ -104,34 +114,33 @@ export function SourcesTable({
         </thead>
         <tbody>
           {rows.map((s) => (
-            <tr key={s.id} id={`source-${s.id}`} className="scroll-mt-16 border-t border-border-hairline">
-              <td className="mono p-2">{s.id}</td>
-              <td className="p-2">
-                <a href={safeHref(s.url)} target="_blank" rel="noopener noreferrer" className="underline transition-colors hover:text-brand">
-                  {s.domain || domainOf(s.url)}
+            <tr key={s.id} id={`source-${s.id}`} className="scroll-mt-16 border-t border-border-hairline align-top">
+              <td className="min-w-64 py-3 pr-4">
+                <a href={safeHref(s.url)} target="_blank" rel="noopener noreferrer" className="group block">
+                  <span className="font-semibold text-text group-hover:underline">{s.domain || domainOf(s.url)}</span>
+                  <span className="line-clamp-1 max-w-sm break-all text-text-muted">{pathOf(s.url)}</span>
                 </a>
-                {slotBySource?.[s.id] ? <span className="text-sm text-text-muted"> ({slotBySource[s.id]})</span> : null}
-                {s.task_id === null ? <span className="ml-1.5"><Badge>Added by you</Badge></span> : null}
-              </td>
-              <td className="p-2">
-                <Badge>{s.source_type ?? "unknown"}</Badge>
-              </td>
-              <td className="p-2">
-                <Badge>{`Tier ${s.authority_tier ?? 3}`}</Badge>
-              </td>
-              <td className="p-2">
-                <StateChip spec={sourceStatusChip(s.status ?? "found")} />
-                {s.fail_reason ? (
-                  <div className={`text-sm ${s.fail_reason === "provider_text_fallback" ? "text-text-muted" : "text-bad-fg"}`}>
-                    {failReasonText(s.fail_reason)}
-                  </div>
+                <span className="mono text-text-muted">{s.id}</span>
+                {slotBySource?.[s.id] ? <span className="text-text-muted"> {slotBySource[s.id]}</span> : null}
+                {s.task_id === null ? (
+                  <span className="ml-1.5">
+                    <Badge>Added by you</Badge>
+                  </span>
                 ) : null}
               </td>
-              <td className="p-2">
-                <Badge>{ageBucket(s.published_at, now)}</Badge>
+              <td className="py-3 pr-4">{sentence(s.source_type ?? "unknown")}</td>
+              <td className="py-3 pr-4">{TIER[s.authority_tier ?? 3] ?? "Low"}</td>
+              <td className="whitespace-nowrap py-3 pr-4">
+                {s.published_at ? formatDate(s.published_at) : <span className="text-text-muted">Not stated</span>}
+                {ageBucket(s.published_at, now) === "over 36 months" ? <span className="block text-warn-fg">Over 3 years old</span> : null}
               </td>
-              <td className="mono p-2">{s.origin_id ?? "-"}</td>
-              <td className="mono p-2">{passageCounts[s.id] ?? 0}</td>
+              <td className="py-3 pr-4">
+                <StateChip spec={sourceStatusChip(s.status ?? "found")} />
+                {s.fail_reason ? (
+                  <div className={s.fail_reason === "provider_text_fallback" ? "text-text-muted" : "text-bad-fg"}>{failReasonText(s.fail_reason)}</div>
+                ) : null}
+              </td>
+              <td className="tabular py-3">{passageCounts[s.id] ?? 0}</td>
             </tr>
           ))}
         </tbody>

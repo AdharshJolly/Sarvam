@@ -32,8 +32,8 @@ export function BottomTabBar({
       <ul className="grid grid-cols-5">
         {TABS.map((tab) => {
           const selected = active === tab.id;
-          const count = countNumber(counts[tab.id]);
-          const alert = tab.id === "conflicts" && (count ?? 0) > 0;
+          // Only open disagreements ask for attention; plain totals are on the views themselves.
+          const open = counts[tab.id]?.endsWith("open") ? countNumber(counts[tab.id]) : null;
           return (
             <li key={tab.id}>
               <button
@@ -41,21 +41,13 @@ export function BottomTabBar({
                 aria-current={selected ? "page" : undefined}
                 onClick={() => onChange(tab.id)}
                 className={`flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 text-sm ${
-                  selected ? "font-semibold text-brand-secondary" : "text-text-muted"
+                  selected ? "font-semibold text-brand" : "text-text-muted"
                 }`}
               >
                 <span className="relative">
                   <Icon name={TAB_ICON[tab.id]} size={20} aria-hidden />
-                  {count ? (
-                    <span
-                      className={`absolute -right-4 -top-2 rounded-full border px-1.5 text-sm leading-5 ${
-                        alert
-                          ? "border-bad-border bg-bad-bg text-bad-fg"
-                          : "border-border-strong bg-surface-2 text-text"
-                      }`}
-                    >
-                      {count}
-                    </span>
+                  {open ? (
+                    <span className="tabular absolute -right-4 -top-2 rounded-full bg-bad-bg px-1.5 text-sm font-semibold leading-5 text-bad-fg">{open}</span>
                   ) : null}
                 </span>
                 {tab.label}

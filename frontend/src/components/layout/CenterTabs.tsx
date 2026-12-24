@@ -5,11 +5,11 @@ import { Tabs } from "../ui/Tabs";
 export type { TabId };
 
 const LABELS: Record<TabId, string> = {
-  matrix: "Matrix",
+  report: "Answer",
+  matrix: "Coverage",
   evidence: "Evidence",
   conflicts: "Conflicts",
-  challenge: "Challenge",
-  report: "Report",
+  challenge: "Challenges",
 };
 
 export const TABS: ReadonlyArray<{ id: TabId; label: string }> = TAB_IDS.map((id) => ({
@@ -36,7 +36,7 @@ export function CenterTabs({
       active={active}
       onChange={onChange}
       renderPanel={renderPanel}
-      listClassName="max-md:hidden sticky top-16 z-20 bg-bg/95 backdrop-blur-md pt-2 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
+      listClassName="no-print max-md:hidden sticky top-14 z-20 bg-bg"
     />
   );
 }

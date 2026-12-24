@@ -1,11 +1,8 @@
 import type { Challenge, Task } from "@contracts/types";
-import { Badge } from "./ui/Badge";
 import { Icon, type IconName } from "./ui/Icon";
 import { EmptyState } from "./ui/EmptyState";
 import { StateChip } from "./ui/StateChip";
 import { outcomeChip } from "./ui/chips";
-import { Card } from "./ui/Card";
-import type { Tone } from "./ui/chips";
 
 const outcomeNote = {
   strengthened: "The test found nothing against it: the conclusion stands after looking for counter-evidence.",
@@ -19,7 +16,7 @@ export function taskStatusView(status: string | undefined): { icon: IconName; wo
     case "done":
       return { icon: "Check", word: "Done", tone: "text-ok-fg" };
     case "running":
-      return { icon: "Activity", word: "Running", tone: "text-brand-secondary" };
+      return { icon: "Activity", word: "Running", tone: "text-brand" };
     case "blocked":
     case "failed":
       return { icon: "XOctagon", word: status === "failed" ? "Failed" : "Blocked", tone: "text-bad-fg" };
@@ -29,15 +26,6 @@ export function taskStatusView(status: string | undefined): { icon: IconName; wo
       return { icon: "Clock", word: status ?? "Pending", tone: "text-text-muted" };
   }
 }
-
-const TEXT_TONE: Record<Tone, string> = {
-  ok: "text-ok-fg",
-  warn: "text-warn-fg",
-  bad: "text-bad-fg",
-  muted: "text-text-muted",
-  brand: "text-brand",
-  info: "text-info-fg",
-};
 
 /** slotNames maps a slot id to a readable path such as "Pricing → Competitor subscription pricing". */
 export function ChallengeList({
@@ -56,56 +44,60 @@ export function ChallengeList({
       <EmptyState
         icon="Swords"
         title="No challenges yet"
-        why="At least one challenge round must run before the answer can be called solid; a hard budget or time limit can skip it, and the stop card says so."
+        why="At least one challenge round must run before the answer can be called solid; a hard budget or time limit can skip it, and the answer says so."
       />
     );
   }
   const rounds = [...new Set(challenges.map((c) => c.round))].sort((a, b) => a - b);
   const taskById = new Map(tasks.map((t) => [t.id, t]));
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex max-w-4xl flex-col gap-10">
+      <p className="max-w-[70ch] text-text-muted">
+        Before finishing, Sarvam argues against its own answer and searches for evidence that would prove it wrong.
+      </p>
       {rounds.map((r) => (
         <section key={r} aria-label={`Challenge round ${r}`}>
-          <h3 className="label mb-2">Challenge round {r}</h3>
-          <ul className="flex flex-col gap-3">
+          {rounds.length > 1 ? <h3 className="text-lg font-semibold">Round {r}</h3> : null}
+          <ul className="mt-2 divide-y divide-border-hairline border-y border-border-hairline">
             {challenges
               .filter((c) => c.round === r)
               .map((c) => {
-                const oc = outcomeChip(c.outcome);
-                const textColor = TEXT_TONE[oc.tone];
+                const searches = c.followup_task_ids ?? [];
                 return (
-                  <Card as="li" key={c.id} pad="md" accent={oc.tone}>
-                    <div className="mb-2 flex flex-wrap items-center gap-2">
-                      <StateChip spec={oc} />
-                      <Badge mono>{c.id}</Badge>
-                      {c.target_slot ? <Badge>{slotNames.get(c.target_slot) ?? c.target_slot}</Badge> : null}
+                  <li key={c.id} className="flex flex-col gap-3 py-6">
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted">
+                      <StateChip spec={outcomeChip(c.outcome)} />
+                      {c.target_slot ? <span>{slotNames.get(c.target_slot) ?? c.target_slot}</span> : null}
                       {c.target_claim ? (
-                        <button type="button" className="mono underline text-brand-secondary hover:text-brand" onClick={() => onOpenClaim(c.target_claim ?? "")}>
+                        <button type="button" className="mono underline decoration-border-strong hover:text-brand" onClick={() => onOpenClaim(c.target_claim ?? "")}>
                           {c.target_claim}
                         </button>
                       ) : null}
+                    </p>
+                    <div>
+                      <p className="label">What was tested</p>
+                      <p className="mt-0.5 max-w-[70ch] text-lg leading-snug">{c.attack}</p>
                     </div>
-                    <p className="label mb-1">What was tested</p>
-                    <p className="text-lg leading-snug">{c.attack}</p>
-                    <div className="mt-3 grid gap-3 md:grid-cols-2">
-                      {c.required_evidence ? (
-                        <div>
-                          <p className="label mb-1">Required evidence</p>
-                          <p className="text-base">{c.required_evidence}</p>
-                        </div>
-                      ) : null}
-                      {(c.followup_task_ids ?? []).length > 0 ? (
-                        <div>
-                          <p className="label mb-1">Follow-up searches</p>
-                          <ul className="flex flex-col gap-1.5 text-base">
-                            {(c.followup_task_ids ?? []).map((id) => {
+                    <p className="max-w-[70ch] text-text-muted">{c.outcome ? outcomeNote[c.outcome] : "Still being tested."}</p>
+                    {c.would_change_if ? (
+                      <p className="max-w-[70ch]">
+                        <span className="font-semibold">Would change the conclusion if:</span> {c.would_change_if}
+                      </p>
+                    ) : null}
+                    {searches.length > 0 || c.required_evidence ? (
+                      <details className="disclosure text-sm">
+                        <summary className="font-semibold">Follow-up searches ({searches.length})</summary>
+                        <div className="mt-2 flex flex-col gap-2 pl-4">
+                          {c.required_evidence ? <p className="text-text-muted">Looked for: {c.required_evidence}</p> : null}
+                          <ul className="flex flex-col gap-1.5">
+                            {searches.map((id) => {
                               const t = taskById.get(id);
                               const s = taskStatusView(t?.status);
                               return (
-                                <li key={id} className="flex items-start justify-between gap-3">
+                                <li key={id} className="flex items-start justify-between gap-4">
                                   <span className="min-w-0">{t ? t.query_text : id}</span>
                                   {t ? (
-                                    <span className={`flex shrink-0 items-center gap-1 text-sm font-semibold ${s.tone}`}>
+                                    <span className={`flex shrink-0 items-center gap-1 ${s.tone}`}>
                                       <Icon name={s.icon} size={14} aria-hidden /> {s.word}
                                     </span>
                                   ) : null}
@@ -114,24 +106,9 @@ export function ChallengeList({
                             })}
                           </ul>
                         </div>
-                      ) : null}
-                    </div>
-                    {c.outcome ? (
-                      <p className="mt-3 text-base text-text-muted">
-                        <strong className={textColor}>{oc.label.toUpperCase()}.</strong> {outcomeNote[c.outcome]}
-                      </p>
-                    ) : (
-                      <p className="mt-3 text-base blink text-text-muted">
-                        Outcome pending...
-                      </p>
-                    )}
-                    {c.would_change_if ? (
-                      <div className="mt-3 rounded-md p-3 bg-surface-2">
-                        <p className="label mb-1">Would change the conclusion if</p>
-                        <p className="text-base">{c.would_change_if}</p>
-                      </div>
+                      </details>
                     ) : null}
-                  </Card>
+                  </li>
                 );
               })}
           </ul>

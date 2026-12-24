@@ -12,21 +12,21 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const BASE =
-  "inline-flex items-center justify-center gap-2 rounded-md font-medium leading-none " +
+  "inline-flex items-center justify-center gap-2 rounded-lg font-semibold leading-none " +
   "transition-colors disabled:pointer-events-none disabled:opacity-50";
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: "bg-brand text-on-brand border border-brand hover:brightness-110",
+  primary: "bg-brand text-on-brand border border-brand hover:bg-brand/90",
   secondary: "bg-surface text-text border border-border-strong hover:bg-surface-2",
   ghost: "bg-transparent text-text border border-transparent hover:bg-surface-2",
-  danger: "bg-bad-bg text-bad-fg border border-bad-border hover:brightness-95",
+  danger: "bg-surface text-bad-fg border border-bad-fg/50 hover:bg-bad-bg",
 };
 
 // pointer-coarse raises every size to a 44px touch target on touch devices.
 const SIZES: Record<ButtonSize, string> = {
   sm: "h-8 px-3 text-sm pointer-coarse:min-h-11",
-  md: "h-10 px-4 text-base pointer-coarse:min-h-11",
-  lg: "h-12 px-6 text-lg",
+  md: "h-10 px-4 text-sm pointer-coarse:min-h-11",
+  lg: "h-11 px-5 text-base",
   icon: "h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11",
 };
 

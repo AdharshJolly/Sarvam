@@ -1,6 +1,6 @@
 import { failReasonText } from "../../lib/labels";
 import { useState } from "react";
-import { ageBucket, safeHref } from "../../lib/format";
+import { ageBucket, figureText, formatDate, formatDateTime, safeHref, sentence } from "../../lib/format";
 import { highlightRanges } from "../../lib/quote";
 import { useEvidence } from "../../state/EvidenceContext";
 import { useClaimEvidence } from "../../state/useClaimEvidence";
@@ -8,12 +8,10 @@ import { useSession } from "../../state/useRunSession";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { methodText } from "../OriginGroupView";
 import { Skeleton } from "../ui/Skeleton";
-import { Badge } from "../ui/Badge";
 import { StateChip } from "../ui/StateChip";
-import { sourceStatusChip, verdictChip } from "../ui/chips";
+import { verdictChip } from "../ui/chips";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
-import { Card } from "../ui/Card";
 import { termTitle } from "../../lib/terms";
 
 function ClaimEvidenceView({ runId, claimId }: { runId: string; claimId: string }) {
@@ -22,13 +20,13 @@ function ClaimEvidenceView({ runId, claimId }: { runId: string; claimId: string 
 
   if (load.status === "loading")
     return (
-      <Card pad="sm" role="status" aria-live="polite" className="flex flex-col gap-3">
+      <div role="status" aria-live="polite" className="flex flex-col gap-3">
         <span className="sr-only">Loading evidence for {claimId}...</span>
         <Skeleton className="h-5 w-4/5" />
         <Skeleton className="h-20 w-full" />
         <Skeleton className="h-4 w-1/3" />
         <Skeleton className="h-4 w-2/3" />
-      </Card>
+      </div>
     );
   if (load.status === "error")
     return (
@@ -46,40 +44,30 @@ function ClaimEvidenceView({ runId, claimId }: { runId: string; claimId: string 
   const hl = highlightRanges(passage?.text || "", load.data?.quote_start, load.data?.quote_end, claim?.quote || "");
   const unestablished = load.data?.independence === "unestablished";
   const href = source?.url ? safeHref(source.url) : undefined;
+  const figure = claim ? figureText(claim) : null;
   return (
-    <Card as="article" pad="md" className="flex flex-col gap-4">
-      <header>
-        <p className="label mb-1">{termTitle("claim")} {claim?.id}</p>
-        <h3 className="font-display text-xl font-semibold leading-snug">{claim?.text}</h3>
-        {claim?.value_num != null ? (
-          <p className="text-base text-text-muted">
-            {claim.entity ?? "?"} / {claim.attribute ?? "?"} = {claim.value_num} {claim.unit ?? ""}
-            {claim.period ? ` per ${claim.period}` : ""}
-          </p>
-        ) : null}
-      </header>
-      <section aria-label="Verdict">
+    <article className="flex flex-col gap-6">
+      <header className="flex flex-col gap-2">
+        <h3 className="text-lg font-semibold leading-snug">{claim?.text}</h3>
+        {figure ? <p className="tabular text-sm text-text-muted">{figure}</p> : null}
         {verdict ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <StateChip spec={verdictChip(verdict)} />
-            <span>{load.data?.verdict_rationale}</span>
-          </div>
+          <p className="text-sm leading-relaxed text-text-muted">
+            <span className="mr-2">
+              <StateChip spec={verdictChip(verdict)} />
+            </span>
+            {load.data?.verdict_rationale}
+          </p>
         ) : (
-          <Badge>Not yet verified</Badge>
+          <p className="text-sm text-text-muted">Not yet checked against its quote.</p>
         )}
-      </section>
+      </header>
+
       <section aria-label="Stored passage">
-        <h4 className="label mb-1">
-          Passage <span className="mono">{passage?.id}</span>{" "}
-          <span className="text-sm font-normal text-text-muted">
-            (source characters {passage?.char_start} to {passage?.char_end}
-            {load.data?.quote_start != null ? `; quote at ${load.data.quote_start} to ${load.data.quote_end}` : ""})
-          </span>
-        </h4>
-        <p className="rounded-md p-3 leading-relaxed bg-surface-2 whitespace-pre-wrap">
+        <h4 className="label mb-2">What the page says</h4>
+        <p className="font-display whitespace-pre-wrap rounded-lg bg-surface-2 p-4 text-base leading-relaxed">
           {hl.segments.map((s, i) =>
             s.mark ? (
-              <mark key={i} className="bg-warn-bg text-text border-b-[3px] border-warn-border px-0.5 font-semibold">
+              <mark key={i} className="bg-warn-bg px-0.5 text-text">
                 {s.text}
               </mark>
             ) : (
@@ -88,53 +76,52 @@ function ClaimEvidenceView({ runId, claimId }: { runId: string; claimId: string 
           )}
         </p>
         {!hl.located ? (
-          <p role="alert" className="text-bad-fg flex items-center gap-1.5 mt-2 font-semibold">
+          <p role="alert" className="mt-2 flex items-center gap-1.5 font-semibold text-bad-fg">
             <Icon name="XOctagon" size={16} aria-hidden /> Quote could not be located in the stored passage.
           </p>
         ) : null}
       </section>
-      <section aria-label={termTitle("origin")}>
-        <h4 className="label mb-1">{termTitle("origin")}</h4>
-        {origin ? (
-          <p>
-            {origin.label} <Badge>{methodText[origin.method ?? "none"]}</Badge>
-          </p>
+
+      <section aria-label="Source" className="text-sm">
+        <h4 className="label mb-1.5">Source</h4>
+        {href ? (
+          <a href={href} target="_blank" rel="noopener noreferrer" className="group block">
+            <span className="text-base font-semibold text-text group-hover:underline">{source?.domain}</span>
+            <span className="block break-all text-text-muted">{source?.url}</span>
+          </a>
         ) : (
-          <p className="text-text-muted">Independent source not yet assigned.</p>
+          <span className="break-all">{source?.url} (not a web link)</span>
         )}
-        {unestablished ? (
-          <p className="mt-1">
-            <Badge title="Counts as one independent source for coverage.">{"? independence not established"}</Badge>
-          </p>
+        <p className="mt-1.5 text-text-muted">
+          {sentence(source?.source_type ?? "unknown")}.{" "}
+          {source?.published_at ? `Published ${formatDate(source.published_at)}${ageBucket(source.published_at, now) === "over 36 months" ? ", over 3 years old" : ""}.` : "No publication date stated."}
+        </p>
+        {source?.fail_reason ? (
+          <p className={source.fail_reason === "provider_text_fallback" ? "text-text-muted" : "text-bad-fg"}>{failReasonText(source.fail_reason)}</p>
         ) : null}
       </section>
-      <section aria-label="Source">
-        <h4 className="label mb-1">Source <span className="mono">{source?.id}</span></h4>
-        <ul className="text-base flex flex-col gap-1">
-          <li>
-            {href ? (
-              <a href={href} target="_blank" rel="noopener noreferrer" className="underline hover:text-brand transition-colors">
-                {source?.url}
-              </a>
-            ) : (
-              <span>{source?.url} (not a web link)</span>
-            )}
-          </li>
-          <li>
-            {source?.domain} <Badge>{source?.source_type ?? "unknown"}</Badge> <Badge>{`Tier ${source?.authority_tier ?? 3}`}</Badge>
-          </li>
-          <li>
-            Published: {source?.published_at ?? "unknown"} <Badge>{ageBucket(source?.published_at, now)}</Badge>
-          </li>
-          <li>Published: {source?.published_at ? source.published_at.slice(0, 10) : "unknown"}</li>
-          <li>Retrieved: {source?.retrieved_at ?? "unknown"}</li>
-          <li>
-            Status: <StateChip spec={sourceStatusChip(source?.status ?? "found")} />
-            {source?.fail_reason ? <span className={`ml-1 ${source.fail_reason === "provider_text_fallback" ? "text-text-muted" : "text-bad-fg"}`}>{failReasonText(source.fail_reason)}</span> : ""}
-          </li>
-        </ul>
-      </section>
-    </Card>
+
+      <details className="disclosure text-sm">
+        <summary className="font-semibold">Record details</summary>
+        <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+          <dt className="text-text-muted">{termTitle("claim")}</dt>
+          <dd className="mono">{claim?.id}</dd>
+          <dt className="text-text-muted">Passage</dt>
+          <dd>
+            <span className="mono">{passage?.id}</span>, characters {passage?.char_start} to {passage?.char_end} of the page
+          </dd>
+          <dt className="text-text-muted">Page</dt>
+          <dd className="mono">{source?.id}</dd>
+          <dt className="text-text-muted">Retrieved</dt>
+          <dd>{source?.retrieved_at ? formatDateTime(source.retrieved_at) : "unknown"}</dd>
+          <dt className="text-text-muted">{termTitle("origin")}</dt>
+          <dd>
+            {origin ? `${origin.label} (${methodText[origin.method ?? "none"]})` : "Not yet assigned"}
+            {unestablished ? ". Its independence is not established, so it counts as one source." : ""}
+          </dd>
+        </dl>
+      </details>
+    </article>
   );
 }
 
@@ -154,13 +141,13 @@ export function EvidenceDrawer() {
       docked={docked}
     >
       {ev.isOpen && runId ? (
-        <div className="flex flex-col gap-4 pb-8">
+        <div className="flex flex-col gap-8 divide-y divide-border-hairline pb-8 *:not-first:pt-8">
           {ev.openIds.map((id) => (
             <ClaimEvidenceView key={`${runId}:${id}`} runId={runId} claimId={id} />
           ))}
         </div>
       ) : (
-        <p className="text-text-muted">Select a statement or citation to see its stored passage, verdict, independent source and source.</p>
+        <p className="text-text-muted">Select a statement or citation to see the passage it came from.</p>
       )}
     </Dialog>
   );

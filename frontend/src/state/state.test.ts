@@ -98,3 +98,13 @@ test("run id comes from the URL hash", async () => {
   expect(runIdFromHash("")).toBeNull();
   expect(runIdFromHash("#/other")).toBeNull();
 });
+
+test("a reopened run learns its passage counts and failure from the replayed log", () => {
+  const s = buildScenario("failure");
+  const reopened = { ...initialView, lastEventId: s.events.length };
+  const v = s.events.reduce((acc, event) => reduce(acc, { type: "event", event }), reopened);
+  expect(v.failure?.failure).toBe("BLOCKED");
+  expect(v.passageCounts).toEqual(view("failure").passageCounts);
+  expect(Object.keys(v.passageCounts).length).toBeGreaterThan(0);
+  expect(v.nowReason).not.toBe("");
+});

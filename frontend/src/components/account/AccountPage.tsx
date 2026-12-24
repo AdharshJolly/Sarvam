@@ -1,16 +1,19 @@
 import type { UserUsage } from "@contracts/types";
-import { useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useAuth } from "../../state/useAuth";
 import { AccountUsage, roleLabel } from "./AccountUsage";
 import { AppHeader } from "../layout/AppHeader";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
 import { Dialog } from "../ui/Dialog";
+import { Input } from "../ui/input";
+import { formatDate } from "../../lib/format";
+import { AuthLayout } from "../auth/AuthLayout";
+import { SignInForm } from "../auth/SignInForm";
 
 export function AccountPage() {
-  const { user, logout, updateProfile, deleteAccount, loading } = useAuth();
+  const { user, updateProfile, deleteAccount, loading } = useAuth();
 
   const [displayName, setDisplayName] = useState(user?.display_name ?? "");
   const [password, setPassword] = useState("");
@@ -82,7 +85,7 @@ export function AccountPage() {
 
   const handleDeleteAccount = async () => {
     if (deleteConfirmText !== "DELETE") {
-      setErrorMsg("Please type DELETE to confirm data purge.");
+      setErrorMsg("Type DELETE to confirm.");
       return;
     }
     setDeleting(true);
@@ -96,327 +99,135 @@ export function AccountPage() {
     }
   };
 
-  const handleLogout = async () => {
-    await logout();
-  };
+  if (!user) {
+    return (
+      <AuthLayout title="Account" intro={loading ? "Loading your account..." : "Sign in to see your account."}>
+        {loading ? null : <SignInForm idPrefix="account-login" submitLabel="Sign in" />}
+      </AuthLayout>
+    );
+  }
+
+  const facts: Array<[string, ReactNode]> = [
+    ["Email", <span key="e" className="break-all">{user.email}</span>],
+    [
+      "Role",
+      user.role === "admin" ? (
+        <span key="r">
+          {roleLabel(user.role)}.{" "}
+          <a href="#/admin" className="text-brand underline">
+            Open the admin console
+          </a>
+        </span>
+      ) : (
+        roleLabel(user.role)
+      ),
+    ],
+    ["Member since", formatDate(user.created_at)],
+    ["Account id", <span key="i" className="mono break-all">{user.id}</span>],
+  ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-text selection:bg-brand selection:text-on-brand">
-      <AppHeader
-        runId={null}
-        question={undefined}
-        mode={null}
-        running={false}
-        showMode={false}
-        metrics={[]}
-        onNewRun={() => {
-          window.location.hash = "#/workspace";
-        }}
-        onOpenStatus={() => {}}
-        onOpenActivity={() => {}}
-      />
-
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        {/* Header Breadcrumb */}
-        <div className="flex items-center justify-between gap-4 mb-8 pb-4 border-b border-border-hairline">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text">
-              User Account
-            </h1>
-            <p className="text-sm text-text-muted mt-1">
-              Manage your personal credentials, session controls, and data deletion rights.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <a
-              href="#/workspace"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted hover:text-text px-3 py-2 rounded-lg border border-border-hairline hover:bg-surface transition-colors"
-            >
-              <Icon name="ArrowLeft" size={16} aria-hidden />
-              <span>Workspace</span>
-            </a>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleLogout}
-              className="text-bad-fg hover:bg-bad-bg border-bad-border"
-              icon={<Icon name="LogOut" size={15} aria-hidden />}
-            >
-              Sign Out
-            </Button>
-          </div>
+    <div className="flex min-h-screen flex-col bg-bg text-text">
+      <AppHeader />
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-20 pt-10 sm:px-6">
+        <h1 className="text-3xl font-bold tracking-tight">Account</h1>
+        <div className="mt-6 flex flex-col gap-3 empty:hidden">
+          {successMsg ? <Banner tone="ok">{successMsg}</Banner> : null}
+          {errorMsg ? <Banner tone="bad">{errorMsg}</Banner> : null}
         </div>
 
-        {successMsg ? (
-          <div className="mb-6">
-            <Banner tone="ok">{successMsg}</Banner>
-          </div>
-        ) : null}
+        <dl className="mt-6 divide-y divide-border-hairline border-y border-border-hairline">
+          {facts.map(([k, v]) => (
+            <div key={k} className="grid gap-x-4 py-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+              <dt className="text-text-muted">{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
 
-        {errorMsg ? (
-          <div className="mb-6">
-            <Banner tone="bad">{errorMsg}</Banner>
-          </div>
-        ) : null}
+        <div className="mt-12">
+          <AccountUsage usage={usage} error={usageError} />
+        </div>
 
-        {!user && !loading ? (
-          <div className="p-8 text-center bg-surface border border-border-hairline rounded-xl">
-            <p className="text-base text-text font-medium mb-4">
-              You are currently signed out.
-            </p>
-            <a
-              href="#/signin"
-              className="inline-flex items-center justify-center text-sm font-medium text-on-brand bg-brand px-4 py-2 rounded-lg hover:opacity-95 transition-opacity"
-            >
-              Sign In to Your Account
-            </a>
-          </div>
-        ) : null}
+        <section aria-labelledby="details-h" className="mt-12">
+          <h2 id="details-h" className="text-xl font-semibold">
+            Name and password
+          </h2>
+          <form onSubmit={handleUpdate} className="mt-4 flex max-w-md flex-col gap-5">
+            <Field id="displayNameInput" label="Name" value={displayName} onChange={setDisplayName} required autoComplete="name" />
+            <Field
+              id="newPasswordInput"
+              label="New password"
+              type="password"
+              value={password}
+              onChange={setPassword}
+              autoComplete="new-password"
+              hint="At least 6 characters. Leave empty to keep the current one."
+            />
+            {password ? (
+              <Field
+                id="confirmPasswordInput"
+                label="New password again"
+                type="password"
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                autoComplete="new-password"
+              />
+            ) : null}
+            <Button type="submit" variant="primary" disabled={saving} className="self-start">
+              {saving ? "Saving..." : "Save changes"}
+            </Button>
+          </form>
+        </section>
 
-        {user ? (
-          <div className="space-y-8">
-            {/* Account Overview Card */}
-            <section className="bg-surface border border-border-hairline rounded-xl p-6">
-              <h2 className="text-base font-semibold text-text uppercase tracking-wider mb-4 flex items-center gap-2">
-                <Icon name="User" size={18} className="text-brand" aria-hidden />
-                Identity & Access Summary
-              </h2>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 pt-2">
-                <div className="p-4 bg-background border border-border-hairline rounded-lg">
-                  <span className="text-sm font-medium text-text-muted uppercase tracking-wider block mb-1">
-                    Email Address
-                  </span>
-                  <span className="text-sm font-semibold text-text font-mono truncate block" title={user.email}>
-                    {user.email}
-                  </span>
-                </div>
-
-                <div className="p-4 bg-background border border-border-hairline rounded-lg">
-                  <span className="text-sm font-medium text-text-muted uppercase tracking-wider block mb-1">
-                    User Identifier
-                  </span>
-                  <span className="text-sm font-mono text-text truncate block" title={user.id}>
-                    {user.id}
-                  </span>
-                </div>
-
-                <div className="p-4 bg-background border border-border-hairline rounded-lg">
-                  <span className="text-sm font-medium text-text-muted uppercase tracking-wider block mb-1">
-                    System Role
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold px-2 py-0.5 rounded bg-brand/10 text-brand border border-brand/20">
-                    <Icon name="Shield" size={13} aria-hidden />
-                    {roleLabel(user.role)}
-                  </span>
-                  {user.role === "admin" ? (
-                    <a href="#/admin" className="mt-2 block text-sm text-brand hover:underline">
-                      Open the admin console
-                    </a>
-                  ) : null}
-                </div>
-
-                <div className="p-4 bg-background border border-border-hairline rounded-lg">
-                  <span className="text-sm font-medium text-text-muted uppercase tracking-wider block mb-1">
-                    Member Since
-                  </span>
-                  <span className="text-sm text-text font-mono">
-                    {new Date(user.created_at).toLocaleDateString(undefined, {
-                      year: "numeric",
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </span>
-                </div>
-
-                <div className="p-4 bg-background border border-border-hairline rounded-lg">
-                  <span className="text-sm font-medium text-text-muted uppercase tracking-wider block mb-1">
-                    Active Session Expiry
-                  </span>
-                  <span className="text-sm text-text font-mono">7 days</span>
-                </div>
-
-                <div className="p-4 bg-background border border-border-hairline rounded-lg">
-                  <span className="text-sm font-medium text-text-muted uppercase tracking-wider block mb-1">
-                    Telemetry & Ads
-                  </span>
-                  <span className="text-sm text-ok-fg font-medium flex items-center gap-1">
-                    <Icon name="CheckCircle" size={14} aria-hidden />
-                    Zero Data Tracking
-                  </span>
-                </div>
-              </div>
-            </section>
-
-            <AccountUsage usage={usage} error={usageError} />
-
-            {/* Profile Edit Form */}
-            <section className="bg-surface border border-border-hairline rounded-xl p-6">
-              <h2 className="text-base font-semibold text-text uppercase tracking-wider mb-2 flex items-center gap-2">
-                <Icon name="SlidersHorizontal" size={18} className="text-brand" aria-hidden />
-                Change Personal Details
-              </h2>
-              <p className="text-sm text-text-muted mb-6">
-                Update your visible display name or set a new account password.
-              </p>
-
-              <form onSubmit={handleUpdate} className="space-y-5 max-w-xl">
-                <div>
-                  <label htmlFor="displayNameInput" className="block text-sm font-medium text-text mb-1.5">
-                    Display Name
-                  </label>
-                  <input
-                    id="displayNameInput"
-                    type="text"
-                    required
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-background border border-border-hairline rounded-lg text-sm text-text focus:outline-none focus:ring-2 focus:ring-brand"
-                    placeholder="e.g. Arrin Paul"
-                  />
-                </div>
-
-                <div className="pt-2 border-t border-border-hairline">
-                  <span className="block text-sm font-semibold text-text mb-1">
-                    Change Password (Optional)
-                  </span>
-                  <span className="block text-sm text-text-muted mb-3">
-                    Leave blank if you do not want to alter your current password.
-                  </span>
-
-                  <div className="space-y-3">
-                    <div>
-                      <label htmlFor="newPasswordInput" className="block text-sm font-medium text-text mb-1">
-                        New Password
-                      </label>
-                      <input
-                        id="newPasswordInput"
-                        type="password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-background border border-border-hairline rounded-lg text-sm text-text focus:outline-none focus:ring-2 focus:ring-brand"
-                        placeholder="At least 6 characters"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="confirmPasswordInput" className="block text-sm font-medium text-text mb-1">
-                        Confirm New Password
-                      </label>
-                      <input
-                        id="confirmPasswordInput"
-                        type="password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-background border border-border-hairline rounded-lg text-sm text-text focus:outline-none focus:ring-2 focus:ring-brand"
-                        placeholder="Repeat new password"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-2">
-                  <Button
-                    type="submit"
-                    disabled={saving}
-                    className="bg-brand text-on-brand font-medium px-5 py-2 rounded-lg hover:opacity-95"
-                  >
-                    {saving ? "Saving Changes..." : "Save Profile Details"}
-                  </Button>
-                </div>
-              </form>
-            </section>
-
-            {/* Session Management & Sign Out Card */}
-            <section className="bg-surface border border-border-hairline rounded-xl p-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-base font-semibold text-text uppercase tracking-wider mb-1 flex items-center gap-2">
-                    <Icon name="LogOut" size={18} className="text-brand" aria-hidden />
-                    Current Session &amp; Sign Out
-                  </h2>
-                  <p className="text-sm text-text-muted">
-                    Sign out of your active account session on this device and return to the research portal.
-                  </p>
-                </div>
-                <Button
-                  variant="secondary"
-                  onClick={handleLogout}
-                  className="shrink-0 text-bad-fg hover:bg-bad-bg border-bad-border font-medium px-4 py-2"
-                  icon={<Icon name="LogOut" size={16} aria-hidden />}
-                >
-                  Sign Out of Account
-                </Button>
-              </div>
-            </section>
-
-            {/* Data Deletion & Privacy Rights Card */}
-            <section className="bg-surface border border-bad-border/40 rounded-xl p-6">
-
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                <div className="max-w-xl">
-                  <h2 className="text-base font-semibold text-bad-fg flex items-center gap-2 mb-1.5">
-                    <Icon name="Trash2" size={18} aria-hidden />
-                    Data Deletion Request (GDPR / DPDP Compliance)
-                  </h2>
-                  <p className="text-sm text-text-muted leading-relaxed">
-                    You have the permanent right to erase your user profile and all personal research data. 
-                    Executing this request deletes your user account row, revokes all active session tokens, 
-                    and strips user identifiers from all saved research runs.
-                  </p>
-                </div>
-                <Button
-                  variant="danger"
-                  onClick={() => setDeleteModalOpen(true)}
-                  className="shrink-0 text-bad-fg border-bad-border hover:bg-bad-bg"
-                >
-                  Request Data Deletion
-                </Button>
-              </div>
-            </section>
-          </div>
-        ) : null}
+        <section aria-labelledby="leave-h" className="mt-12 border-t border-border-hairline pt-8">
+          <h2 id="leave-h" className="text-xl font-semibold">
+            Delete account
+          </h2>
+          <p className="mt-2 max-w-[60ch] text-text-muted">
+            Deletes your account, signs you out everywhere and removes your identity from your saved runs. This cannot be undone.
+          </p>
+          <Button variant="danger" className="mt-4" onClick={() => setDeleteModalOpen(true)}>
+            Delete my account
+          </Button>
+        </section>
       </main>
 
-      {/* Confirmation Dialog for Data Deletion */}
-      <Dialog
-        isOpen={deleteModalOpen}
-        onClose={() => setDeleteModalOpen(false)}
-        title="Confirm Permanent Data Deletion"
-      >
-        <div className="p-6 space-y-4">
-          <p className="text-sm text-text leading-relaxed">
-            This action is irreversible. It will delete your user record, invalidate all active auth sessions, 
-            and dissociate your identity from all past investigations.
-          </p>
-          <div>
-            <label htmlFor="confirmDeleteField" className="block text-sm font-semibold text-text uppercase tracking-wider mb-1.5">
-              Type <span className="text-bad-fg">DELETE</span> to confirm:
-            </label>
-            <input
-              id="confirmDeleteField"
-              type="text"
-              value={deleteConfirmText}
-              onChange={(e) => setDeleteConfirmText(e.target.value)}
-              className="w-full px-3 py-2 bg-background border border-border-hairline rounded text-sm text-text font-mono focus:outline-none focus:ring-2 focus:ring-bad-fg"
-              placeholder="DELETE"
-            />
-          </div>
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-border-hairline">
-            <Button variant="ghost" onClick={() => setDeleteModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              disabled={deleteConfirmText !== "DELETE" || deleting}
-              onClick={handleDeleteAccount}
-              className="bg-bad-fg text-bg hover:opacity-90 border-transparent"
-            >
-              {deleting ? "Purging Data..." : "Permanently Delete My Data"}
+      <Dialog isOpen={deleteModalOpen} onClose={() => setDeleteModalOpen(false)} title="Delete your account?">
+        <div className="flex max-w-md flex-col gap-5">
+          <p>Your account and sign-ins are deleted, and your identity is removed from past runs. This cannot be undone.</p>
+          <Field id="confirmDeleteField" label="Type DELETE to confirm" value={deleteConfirmText} onChange={setDeleteConfirmText} autoComplete="off" />
+          <div className="flex justify-end gap-3">
+            <Button onClick={() => setDeleteModalOpen(false)}>Keep account</Button>
+            <Button variant="danger" disabled={deleteConfirmText !== "DELETE" || deleting} onClick={handleDeleteAccount}>
+              {deleting ? "Deleting..." : "Delete my account"}
             </Button>
           </div>
         </div>
       </Dialog>
+    </div>
+  );
+}
+
+function Field({
+  id,
+  label,
+  hint,
+  value,
+  onChange,
+  ...rest
+}: { id: string; label: string; hint?: string; value: string; onChange: (v: string) => void } & Omit<ComponentProps<"input">, "onChange" | "value" | "id">) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-semibold">
+        {label}
+      </label>
+      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={hint ? `${id}-hint` : undefined} {...rest} />
+      {hint ? (
+        <p id={`${id}-hint`} className="text-sm text-text-muted">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }

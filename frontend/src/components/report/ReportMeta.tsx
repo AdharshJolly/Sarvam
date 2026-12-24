@@ -1,60 +1,67 @@
 import type { ReportView } from "@contracts/types";
-import { safeHref } from "../../lib/format";
-import { Card } from "../ui/Card";
+import { domainOf, safeHref } from "../../lib/format";
 
 type Citation = NonNullable<ReportView["citations"]>[number];
 
+/** One row per page, with the statements it backs; a page cited five times is still one source. */
+function byPage(cited: Citation[]): Array<{ url: string; claims: string[] }> {
+  const pages = new Map<string, string[]>();
+  for (const c of cited) pages.set(c.url, [...(pages.get(c.url) ?? []), c.claim_id]);
+  return [...pages].map(([url, claims]) => ({ url, claims }));
+}
+
 export function SourcesCited({ cited, onOpenClaim }: { cited: Citation[]; onOpenClaim: (claimId: string) => void }) {
+  const pages = byPage(cited);
   return (
-    <Card as="section" pad="md" id="sources-cited" className="scroll-mt-20" aria-labelledby="sources-cited-h">
-      <h3 id="sources-cited-h" className="label mb-2">
-        Sources cited ({cited.length})
-      </h3>
-      <ul className="flex flex-col gap-1.5 text-base">
-        {cited.map((c) => {
-          const href = safeHref(c.url);
+    <details id="sources-cited" className="disclosure scroll-mt-32 border-b border-border-hairline py-3">
+      <summary className="text-base font-semibold text-text">Sources cited ({pages.length})</summary>
+      <ul className="divide-y divide-border-hairline pl-4 pt-2 text-sm">
+        {pages.map((p) => {
+          const href = safeHref(p.url);
           return (
-            <li key={c.claim_id} className="flex flex-wrap items-baseline gap-x-2">
-              <button
-                type="button"
-                className="mono text-brand-secondary underline transition-colors hover:text-brand"
-                aria-label={`Open evidence for claim ${c.claim_id}`}
-                onClick={() => onOpenClaim(c.claim_id)}
-              >
-                {c.claim_id}
-              </button>
-              <span className="mono text-text-muted">
-                {c.passage_id} · {c.source_id}
-              </span>
+            <li key={p.url} className="flex flex-col gap-1 py-2.5">
               {href ? (
-                <a href={href} target="_blank" rel="noopener noreferrer" className="break-all underline transition-colors hover:text-brand">
-                  {c.url}
+                <a href={href} target="_blank" rel="noopener noreferrer" className="group">
+                  <span className="font-semibold text-text group-hover:underline">{domainOf(p.url)}</span>
+                  <span className="block break-all text-text-muted">{p.url}</span>
                 </a>
               ) : (
-                <span className="break-all">{c.url}</span>
+                <span className="break-all">{p.url}</span>
               )}
+              <span className="flex flex-wrap items-center gap-1.5 text-text-muted">
+                Backs
+                {p.claims.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="mono underline decoration-border-strong hover:text-brand"
+                    aria-label={`Open evidence for claim ${id}`}
+                    onClick={() => onOpenClaim(id)}
+                  >
+                    {id}
+                  </button>
+                ))}
+              </span>
             </li>
           );
         })}
       </ul>
-    </Card>
+    </details>
   );
 }
 
 export function RunMetadata({ rows }: { rows: [string, React.ReactNode][] }) {
   return (
-    <Card as="section" pad="md" id="method-metadata" className="scroll-mt-20" aria-labelledby="method-metadata-h">
-      <h3 id="method-metadata-h" className="label mb-2">
-        Method and run metadata
-      </h3>
-      <dl className="grid gap-x-6 sm:grid-cols-2">
+    <details id="method-metadata" className="disclosure scroll-mt-32 border-b border-border-hairline py-3">
+      <summary className="text-base font-semibold text-text">Method and run metadata</summary>
+      <dl className="pl-4 pt-2 text-sm">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex justify-between items-center gap-3 border-b border-border-hairline py-1.5">
+          <div key={k} className="flex items-baseline justify-between gap-4 border-b border-border-hairline py-2 last:border-0">
             <dt className="text-text-muted">{k}</dt>
-            <dd className="mono text-right">{v}</dd>
+            <dd className="tabular text-right text-text">{v}</dd>
           </div>
         ))}
       </dl>
-    </Card>
+    </details>
   );
 }

@@ -1,13 +1,11 @@
 import type { CoverageCell, CoverageState, Dimension, DimensionRollup, EvidenceSlot } from "@contracts/types";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { coverageReasonText } from "../lib/format";
+import { coverageReasonText, rollupText, sourceCount } from "../lib/format";
 import { type GridPos, firstCell, gridMove } from "../lib/grid";
-import { Badge } from "./ui/Badge";
-import { Card } from "./ui/Card";
 import { Icon } from "./ui/Icon";
 import { StateChip } from "./ui/StateChip";
 import { useReadingMode } from "../lib/readingMode";
-import { coverageChip } from "./ui/chips";
+import { TONE_TEXT, coverageChip } from "./ui/chips";
 import { term, termTitle } from "../lib/terms";
 
 export interface SlotStats {
@@ -29,22 +27,17 @@ export interface CoverageMatrixProps {
   onSelect: (slotId: string | null) => void;
 }
 
-type Tone = "ok" | "warn" | "bad" | "muted";
-const TONE_OF: Record<CoverageState, Tone> = { RED: "bad", AMBER: "warn", GREEN: "ok" };
-
-const CELL_BORDER: Record<Tone, string> = {
-  ok: "border-l-4 border-l-ok-fg border-y-border-hairline border-r-border-hairline bg-surface hover:bg-surface-2",
-  warn: "border-l-4 border-l-warn-fg border-y-border-hairline border-r-border-hairline bg-surface hover:bg-surface-2",
-  bad: "border-l-4 border-l-bad-fg border-y-border-hairline border-r-border-hairline bg-surface hover:bg-surface-2",
-  muted: "border-l-4 border-l-border-hairline border-y-border-hairline border-r-border-hairline bg-surface hover:bg-surface-2",
-};
-
-const BADGE_STYLE: Record<Tone, string> = {
-  ok: "bg-ok-bg text-ok-fg border border-ok-border",
-  warn: "bg-warn-bg text-warn-fg border border-warn-border",
-  bad: "bg-bad-bg text-bad-fg border border-bad-border",
-  muted: "bg-surface-2 text-text-muted border border-border-hairline",
-};
+/**
+ * Pages and independent sources behind a cell. The stored cell is what the verdict was decided on,
+ * so it wins; the counts from this key point's own searches only fill in where no figure is stored.
+ */
+export function cellCounts(cell: CoverageCell | undefined, stats: SlotStats | undefined): SlotStats {
+  const sources = sourceCount(cell?.reason);
+  return {
+    sources: sources ?? stats?.sources ?? 0,
+    origins: sources === null ? (stats?.origins ?? cell?.independent_origins ?? 0) : (cell?.independent_origins ?? 0),
+  };
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -116,37 +109,27 @@ export function CoverageMatrix(p: CoverageMatrixProps) {
   };
 
   return (
-    <Card role="grid" aria-label="Coverage matrix" className="overflow-hidden">
+    <div role="grid" aria-label="Coverage matrix" className="flex flex-col gap-10">
       {rows.map(({ dim, slots }, row) => {
         const roll = rollupByDim.get(dim.id);
         return (
-          <div
-            key={dim.id}
-            role="row"
-            aria-label={`Dimension ${dim.name}`}
-            className={`grid gap-4 p-4 lg:grid-cols-[13rem_1fr] items-start ${
-              row === 0 ? "" : "border-t border-border-hairline"
-            }`}
-          >
-            <div role="rowheader" className="flex flex-col gap-1.5 pr-2">
-              <h3 className="font-semibold text-base text-text">{dim.name}</h3>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {dim.critical ? <Badge>critical</Badge> : null}
-                {roll ? <StateChip spec={coverageChip(roll.state)} /> : null}
-              </div>
+          <div key={dim.id} role="row" aria-label={`Dimension ${dim.name}`} className="flex flex-col gap-3">
+            <div role="rowheader">
+              <h3 className="text-lg font-semibold text-text">{dim.name}</h3>
               {roll ? (
-                <p className="text-sm text-text-muted leading-relaxed line-clamp-3 mt-0.5 font-normal">
-                  {roll.reason}
+                <p className="mt-0.5 max-w-[70ch] text-sm text-text-muted">
+                  <span className={`font-semibold ${TONE_TEXT[coverageChip(roll.state).tone]}`}>{coverageChip(roll.state).label}.</span>{" "}
+                  {rollupText(roll.state, roll.reason)}
                 </p>
               ) : null}
             </div>
 
-            <div role="none" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div role="none" className="grid gap-3 @2xl:grid-cols-2">
               {slots.map((s, col) => {
                 const cell = cellBySlot.get(s.id);
-                const st = p.stats[s.id] ?? { sources: 0, origins: 0 };
+                const st = cellCounts(cell, p.stats[s.id]);
                 const change = p.changes?.[s.id];
-                const tone: Tone = cell ? TONE_OF[cell.state] : "muted";
+                const chip = cell ? coverageChip(cell.state) : null;
                 const selected = p.selected === s.id;
                 const isStop = stop?.row === row && stop.col === col;
                 const conflicts = cell?.open_conflicts ?? 0;
@@ -159,56 +142,41 @@ export function CoverageMatrix(p: CoverageMatrixProps) {
                       type="button"
                       tabIndex={isStop ? 0 : -1}
                       aria-pressed={selected}
-                      aria-label={`${s.name}: ${cell ? coverageChip(cell.state).label : "no data yet"}. ${plural(st.sources, "source")}, ${plural(
+                      aria-label={`${s.name}: ${chip ? chip.label : "no data yet"}. ${plural(st.sources, "source")}, ${plural(
                         st.origins,
                         "independent origin",
                       )}${conflicts > 0 ? `, ${plural(conflicts, "unexplained disagreement")}` : ""}. Open details.`}
                       onClick={() => p.onSelect(selected ? null : s.id)}
                       onFocus={() => setActive({ row, col })}
                       onKeyDown={(e) => onKeyDown(e, { row, col })}
-                      className={`matrix-cell flex min-h-11 w-full flex-col rounded-lg border p-3.5 text-left transition-all ${
-                        CELL_BORDER[tone]
-                      } ${selected ? "ring-2 ring-brand-secondary ring-offset-2 ring-offset-surface" : ""} ${
-                        flashing.has(s.id) ? "anim-flash" : ""
-                      }`}
+                      className={`matrix-cell flex h-full min-h-11 w-full flex-col gap-2 rounded-card border bg-surface p-4 text-left hover:border-border-strong ${
+                        selected ? "border-brand ring-1 ring-brand" : "border-border-hairline"
+                      } ${flashing.has(s.id) ? "anim-flash" : ""}`}
                     >
-                      <div className="flex items-center justify-between gap-2 w-full">
-                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-sm font-mono font-medium ${BADGE_STYLE[tone]}`}>
-                          <Icon name={cell ? coverageChip(cell.state).icon : "Circle"} size={13} aria-hidden />
-                          <span>{cell ? coverageChip(cell.state).label : "No data yet"}</span>
-                          {detailed && cell ? <span className="opacity-70">({cell.state})</span> : null}
-                        </span>
-
+                      <span className="flex-1 text-base font-semibold leading-snug text-text">{s.name}</span>
+                      <span className={`flex flex-wrap items-center gap-1.5 text-sm font-semibold ${chip ? TONE_TEXT[chip.tone] : "text-text-muted"}`}>
+                        <Icon name={chip ? chip.icon : "Circle"} size={16} aria-hidden />
+                        {chip ? chip.label : "No data yet"}
+                        {detailed && cell ? <span className="font-normal">({cell.state})</span> : null}
                         {change ? (
-                          <span className="flex items-center gap-1 text-sm font-semibold text-brand-secondary">
+                          <span className="ml-auto flex items-center gap-1 font-medium text-text-muted">
                             {change === "improved" ? <Icon name="TrendingUp" size={14} aria-hidden /> : null}
                             {change === "worse" ? <Icon name="TrendingDown" size={14} aria-hidden /> : null}
-                            {change === "new" ? "new this round" : change}
+                            {change === "new" ? "New this round" : change === "same" ? "Unchanged" : change === "improved" ? "Improved" : "Worse"}
                           </span>
                         ) : null}
-                      </div>
-
-                      <span className="font-medium text-base text-text leading-snug mt-2">
-                        {s.name}
                       </span>
-
-                      <div className="font-mono text-sm text-text-muted mt-1 flex flex-wrap items-center gap-2">
-                        <span>
-                          <strong className="text-text font-semibold">{st.sources}</strong> {st.sources === 1 ? "source" : "sources"}
-                        </span>
-                        <span className="text-border-hairline">/</span>
-                        <span>
-                          <strong className="text-text font-semibold">{st.origins}</strong> {term("origin", st.origins)}
-                        </span>
+                      <span className="tabular text-sm text-text-muted">
+                        {cell ? (
+                          <>
+                            {plural(st.sources, "page")}, {st.origins} {term("origin", st.origins)}
+                          </>
+                        ) : (
+                          "Awaiting coverage analysis."
+                        )}
                         {conflicts > 0 ? (
-                          <span className="inline-flex items-center gap-1 font-semibold text-bad-fg ml-auto">
-                            <Icon name="Zap" size={13} aria-hidden /> {conflicts}
-                          </span>
+                          <span className="block font-semibold text-bad-fg">{plural(conflicts, "unexplained disagreement")}</span>
                         ) : null}
-                      </div>
-
-                      <span className="line-clamp-2 text-sm text-text-muted mt-1.5 leading-relaxed font-normal">
-                        {cell ? coverageReasonText(cell.reason) : "Awaiting coverage analysis."}
                       </span>
                     </button>
                   </div>
@@ -218,7 +186,7 @@ export function CoverageMatrix(p: CoverageMatrixProps) {
           </div>
         );
       })}
-    </Card>
+    </div>
   );
 }
 
@@ -229,8 +197,8 @@ export function CoverageMatrix(p: CoverageMatrixProps) {
 export function MatrixTable(p: CoverageMatrixProps) {
   const cellBySlot = new Map(p.cells.map((c) => [c.slot_id, c]));
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full min-w-[40rem] text-left text-base">
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[40rem] text-left text-sm">
         <caption className="sr-only">Coverage by key point</caption>
         <thead>
           <tr className="border-b border-border-hairline text-text-muted">
@@ -247,7 +215,7 @@ export function MatrixTable(p: CoverageMatrixProps) {
               .filter((s) => s.dimension_id === dim.id)
               .map((s) => {
                 const cell = cellBySlot.get(s.id);
-                const st = p.stats[s.id] ?? { sources: 0, origins: 0 };
+                const st = cellCounts(cell, p.stats[s.id]);
                 const selected = p.selected === s.id;
                 return (
                   <tr key={s.id} className={`border-b border-border-hairline align-top ${selected ? "bg-surface-2" : ""}`}>
@@ -256,16 +224,16 @@ export function MatrixTable(p: CoverageMatrixProps) {
                       <button
                         type="button"
                         aria-pressed={selected}
-                        className="text-left underline hover:text-brand-secondary"
+                        className="text-left underline hover:text-brand"
                         onClick={() => p.onSelect(selected ? null : s.id)}
                       >
                         {s.name}
                       </button>
                     </td>
                     <td className="p-2.5">{cell ? <StateChip spec={coverageChip(cell.state)} /> : "No data"}</td>
-                    <td className="mono p-2.5">{st.sources}</td>
-                    <td className="mono p-2.5">{st.origins}</td>
-                    <td className="mono p-2.5">{cell?.open_conflicts ?? 0}</td>
+                    <td className="tabular p-2.5">{st.sources}</td>
+                    <td className="tabular p-2.5">{st.origins}</td>
+                    <td className="tabular p-2.5">{cell?.open_conflicts ?? 0}</td>
                     <td className="p-2.5 text-text-muted">{cell ? coverageReasonText(cell.reason) : "Awaiting coverage analysis."}</td>
                   </tr>
                 );
@@ -273,6 +241,6 @@ export function MatrixTable(p: CoverageMatrixProps) {
           )}
         </tbody>
       </table>
-    </Card>
+    </div>
   );
 }

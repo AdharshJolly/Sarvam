@@ -52,8 +52,8 @@ describe("user flow & access control", () => {
   test("workspace page requires authentication when logged out", () => {
     const html = renderWithAuth(<WorkspacePage />, null);
     // Shows authentication gate
-    expect(html).toContain("Authentication Required");
-    expect(html).toContain("Sign In to Workspace");
+    expect(html).toContain("Sign in");
+    expect(html).toContain('href="#/signin"');
     // Query form is not rendered for unauthenticated visitors
     expect(html).not.toContain('id="question"');
   });

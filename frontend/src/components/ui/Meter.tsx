@@ -27,11 +27,11 @@ export function Meter({ label, used, max, fmt = (n) => String(n), onClick }: Met
         <span className="text-sm font-medium text-text-muted">{label}</span>
         <div className="flex items-center gap-2">
           {onClick ? (
-            <button type="button" className="mono text-sm underline hover:text-brand-secondary" onClick={onClick}>
+            <button type="button" className="tabular text-sm underline hover:text-brand-secondary" onClick={onClick}>
               {max !== undefined ? `${fmt(used)} of ${fmt(max)}` : fmt(used)}
             </button>
           ) : (
-            <span className="mono text-sm">
+            <span className="tabular text-sm">
               {max !== undefined ? `${fmt(used)} of ${fmt(max)}` : fmt(used)}
             </span>
           )}
@@ -43,7 +43,7 @@ export function Meter({ label, used, max, fmt = (n) => String(n), onClick }: Met
           )}
         </div>
       </div>
-      <div className="h-1.5 w-full bg-surface-2 rounded-full overflow-hidden">
+      <div className="h-1 w-full bg-surface-2 rounded-full overflow-hidden">
         <div className={`progress-fill h-full ${colorClass.split(' ')[0]}`} style={{ width: `${pct}%` }} />
       </div>
     </div>

@@ -9,7 +9,7 @@ describe("parseRoute", () => {
   });
 
   test("a run without a tab uses the default tab", () => {
-    expect(parseRoute("#/run/R1")).toEqual({ runId: "R1", tab: "matrix" });
+    expect(parseRoute("#/run/R1")).toEqual({ runId: "R1", tab: "report" });
   });
 
   test("every known tab round-trips", () => {
@@ -19,7 +19,7 @@ describe("parseRoute", () => {
   });
 
   test("an unknown tab falls back to the default instead of failing", () => {
-    expect(parseRoute("#/run/R1/nonsense")).toEqual({ runId: "R1", tab: "matrix" });
+    expect(parseRoute("#/run/R1/nonsense")).toEqual({ runId: "R1", tab: "report" });
   });
 
   test("the old bare tab hash is not mistaken for a run", () => {
@@ -40,8 +40,8 @@ describe("parseRoute", () => {
 describe("buildHash", () => {
   test("omits the default tab and includes the others", () => {
     expect(buildHash("R1")).toBe("#/run/R1");
-    expect(buildHash("R1", "matrix")).toBe("#/run/R1");
-    expect(buildHash("R1", "report")).toBe("#/run/R1/report");
+    expect(buildHash("R1", "report")).toBe("#/run/R1");
+    expect(buildHash("R1", "matrix")).toBe("#/run/R1/matrix");
   });
 
   test("encodes the id and parses back to the same route", () => {

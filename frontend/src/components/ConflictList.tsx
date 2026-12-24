@@ -1,14 +1,13 @@
 import type { Claim, Conflict, ConflictKind } from "@contracts/types";
 import { useClaimEvidence } from "../state/useClaimEvidence";
 import { useSession } from "../state/useRunSession";
-import { Badge } from "./ui/Badge";
 import { EmptyState } from "./ui/EmptyState";
 import { Skeleton } from "./ui/Skeleton";
 import { StateChip } from "./ui/StateChip";
 import { conflictKindText, conflictStatusChip } from "./ui/chips";
 import { Icon } from "./ui/Icon";
 import { Button } from "./ui/Button";
-import { Card } from "./ui/Card";
+import { humanise } from "../lib/format";
 import { term } from "../lib/terms";
 
 const whyItMatters: Record<ConflictKind, string> = {
@@ -19,24 +18,20 @@ const whyItMatters: Record<ConflictKind, string> = {
   definition: "The sources define the measured thing differently, so the numbers are not directly comparable.",
 };
 
-function valueText(c: Claim | undefined): string {
-  if (!c) return "-";
-  if (c.value_num == null) return c.id;
-  const unit = c.unit ? ` ${c.unit}` : "";
-  return `${c.value_num.toLocaleString()}${unit}${c.period ? ` / ${c.period}` : ""}`;
+function valueText(c: Claim): string {
+  const period = c.period && c.period !== "one_time" ? ` per ${humanise(c.period)}` : "";
+  return `${(c.value_num ?? 0).toLocaleString()} ${humanise(c.unit ?? "")}`.trim() + period;
 }
 
 export function Side({ side, claimId, claim }: { side: "A" | "B"; claimId: string; claim: Claim | undefined }) {
   const { runId } = useSession();
   const { load } = useClaimEvidence(runId, claimId);
   return (
-    <div className="rounded-lg p-3 bg-surface-2">
+    <div className="min-w-0 rounded-lg bg-surface-2 p-4">
       <p className="label mb-1">
-        Side {side} <span className="mono normal-case">{claimId}</span>
+        Source {side}
       </p>
-      <p className="mono text-2xl font-bold leading-tight">
-        {valueText(claim)}
-      </p>
+      {claim?.value_num != null ? <p className="tabular text-xl font-bold leading-tight">{valueText(claim)}</p> : null}
       <p className="mt-1 text-base">{claim?.text ?? "(statement text not loaded)"}</p>
       <div className="mt-2 text-sm text-text-muted">
         {load.status === "loading" ? (
@@ -44,8 +39,7 @@ export function Side({ side, claimId, claim }: { side: "A" | "B"; claimId: strin
         ) : load.status === "ok" ? (
           <span className="flex flex-wrap items-center gap-1">
             {load.data.source.domain}
-            <Badge>{load.data.source.source_type ?? "unknown"}</Badge>
-            <Badge>{`Tier ${load.data.source.authority_tier ?? 3}`}</Badge>
+            <span>({humanise(load.data.source.source_type ?? "unknown")})</span>
           </span>
         ) : (
           <span>Source unavailable: {load.message}</span>
@@ -77,26 +71,22 @@ export function ConflictList({
   }
   const sorted = [...conflicts].sort((a, b) => Number(b.status !== "explained") - Number(a.status !== "explained"));
   return (
-    <ul className="flex flex-col gap-4">
+    <ul className="max-w-5xl divide-y divide-border-hairline border-y border-border-hairline">
       {sorted.map((c) => {
         const status = c.status ?? "open";
         const kind = c.kind ?? "genuine";
         return (
-          <Card as="li" key={c.id} pad="md" accent={status === "open" ? "bad" : "ok"}>
+          <li key={c.id} className="py-6">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <StateChip spec={conflictStatusChip(status)} />
-              <strong>{slotNames.get(c.slot_id) ?? c.slot_id}</strong>
-              <Badge mono>{c.id}</Badge>
+              <strong className="text-lg font-semibold">{slotNames.get(c.slot_id) ?? c.slot_id}</strong>
             </div>
-            <div className="grid items-center gap-2 md:grid-cols-[1fr_auto_1fr]">
+            <div className="grid gap-2 md:grid-cols-[1fr_auto_1fr]">
               <Side side="A" claimId={c.claim_a} claim={claims.get(c.claim_a)} />
-              <div className="text-center">
-                <p className="label">differ by</p>
-                <p className="mono text-xl font-bold">{c.delta_pct != null ? c.delta_pct.toFixed(1) : "?"}%</p>
-              </div>
+              <p className="tabular self-center px-2 text-center text-sm text-text-muted">{c.delta_pct != null ? `${c.delta_pct.toFixed(1)}% apart` : "versus"}</p>
               <Side side="B" claimId={c.claim_b} claim={claims.get(c.claim_b)} />
             </div>
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div className="mt-4 grid gap-4 text-sm md:grid-cols-2">
               <div>
                 <p className="label mb-1">Type</p>
                 <p>{conflictKindText[kind]}</p>
@@ -107,14 +97,14 @@ export function ConflictList({
               </div>
             </div>
             {c.explanation ? (
-              <p className="mt-3 rounded-md p-3 text-base bg-ok-bg">
+              <p className="mt-3 max-w-[70ch] text-base">
                 <strong>Explanation: </strong>
                 {c.explanation}
               </p>
             ) : null}
             {status === "explained" ? (
               <p className="mt-1 text-sm text-text-muted">
-                Explained conflicts stay visible. This one does not downgrade the coverage cell.
+                Explained, so it does not lower how well this key point is supported.
               </p>
             ) : null}
             <Button
@@ -124,7 +114,7 @@ export function ConflictList({
             >
               Compare evidence
             </Button>
-          </Card>
+          </li>
         );
       })}
     </ul>

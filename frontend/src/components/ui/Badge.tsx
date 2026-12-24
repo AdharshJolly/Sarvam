@@ -8,7 +8,7 @@ import { Tooltip } from "./Tooltip";
 export function Badge({ children, title, mono = false }: { children: ReactNode; title?: string; mono?: boolean }) {
   const badge = (
     <span
-      className={`inline-flex w-fit items-center rounded-md border border-border-strong bg-surface-2 px-2 py-0.5 text-sm ${mono ? "mono font-mono" : ""}`}
+      className={`inline-flex w-fit items-center rounded bg-surface-2 px-1.5 py-0.5 text-sm text-text-muted ${mono ? "mono" : ""}`}
     >
       {children}
     </span>

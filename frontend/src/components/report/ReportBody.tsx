@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
 import type { Inline, ReportNode } from "../../lib/reportMarkdown";
+import { type NumberedNode, layoutReport, plainText, splitChallenge, splitFinding } from "../../lib/reportSections";
 import { Icon } from "../ui/Icon";
 import { StateChip } from "../ui/StateChip";
 import { Tooltip } from "../ui/Tooltip";
-import { certaintyChip } from "../ui/chips";
+import { type ChipSpec, certaintyChip, outcomeChip } from "../ui/chips";
 
 const warned = new Set<string>();
+
+const CITE = "mx-0.5 rounded bg-accent px-1.5 py-0.5 font-sans text-sm font-medium text-brand hover:bg-brand hover:text-on-brand";
 
 export function headingId(index: number): string {
   return `heading-${index}`;
@@ -47,7 +50,7 @@ export function Inlines({ nodes, resolvable, onCite, preview }: { nodes: Inline[
           <button
             key={i}
             type="button"
-            className="mono mx-0.5 rounded-full border border-brand/30 bg-accent/60 px-2 py-0.5 text-sm font-semibold text-brand transition-all hover:bg-brand hover:text-on-brand"
+            className={CITE}
             aria-label={`Open evidence for claim ${n.id}`}
             onClick={() => onCite(n.id)}
           >
@@ -68,73 +71,221 @@ export function Inlines({ nodes, resolvable, onCite, preview }: { nodes: Inline[
   });
 }
 
-const HEADING = { 1: "text-3xl", 2: "text-2xl", 3: "text-xl" } as const;
+/** The sources behind one finding, one button per publisher; each opens every statement it backs. */
+function Citations({
+  ids,
+  resolvable,
+  onCite,
+  onOpen,
+  preview,
+  sourceOf,
+}: { ids: string[] } & Pick<ReportBodyProps, "resolvable" | "onCite" | "onOpen" | "preview" | "sourceOf">) {
+  const bySource = new Map<string, string[]>();
+  const loose: string[] = [];
+  for (const id of ids) {
+    const source = resolvable.has(id) ? sourceOf?.(id) : null;
+    if (source) bySource.set(source, [...(bySource.get(source) ?? []), id]);
+    else loose.push(id);
+  }
+  return (
+    <>
+      {[...bySource].map(([source, claimIds]) => {
+        const text = claimIds.map((id) => preview?.(id)).filter(Boolean)[0];
+        const button = (
+          <button
+            key={source}
+            type="button"
+            className="rounded font-sans text-sm text-text-muted underline decoration-border-strong hover:text-brand hover:decoration-brand"
+            aria-label={`Open evidence from ${source} (${claimIds.join(", ")})`}
+            onClick={() => (onOpen ? onOpen(claimIds) : onCite(claimIds[0] ?? ""))}
+          >
+            {source}
+            {claimIds.length > 1 ? ` (${claimIds.length})` : ""}
+          </button>
+        );
+        return text ? (
+          <Tooltip key={source} text={text}>
+            {button}
+          </Tooltip>
+        ) : (
+          button
+        );
+      })}
+      {loose.length > 0 ? (
+        <Inlines nodes={loose.map((id) => ({ t: "cite", id }))} resolvable={resolvable} onCite={onCite} preview={preview} />
+      ) : null}
+    </>
+  );
+}
 
-/** The report as a reading column: Newsreader at about 70 characters, headings that can be jumped to. */
-export function ReportBody({ nodes, resolvable, onCite, preview }: { nodes: ReportNode[]; resolvable: Set<string>; onCite: (id: string) => void; preview?: Preview }) {
+/** "(older sources: 2024 [C9] [C10]; undated: [C6])" as alternating words and runs of citations. */
+function noteParts(note: Inline[]): Array<string | string[]> {
+  const out: Array<string | string[]> = [];
+  for (const n of note) {
+    const last = out.at(-1);
+    if (n.t === "cite") {
+      if (Array.isArray(last)) last.push(n.id);
+      else out.push([n.id]);
+    } else if (n.t === "text") {
+      const text = n.text.replace(/[()]/g, "").replace(/^\s*;\s*/, "").trim();
+      if (text) out.push(text.charAt(0).toUpperCase() + text.slice(1));
+    }
+  }
+  return out;
+}
+
+const OUTCOMES = ["strengthened", "weakened", "unresolved"] as const;
+
+/** The outcome is written as its plain label, so it is matched back to its chip; an unknown one is shown as written. */
+function outcomeByLabel(label: string): ChipSpec {
+  const known = [...OUTCOMES, null].map(outcomeChip).find((c) => c.label.toLowerCase() === label.toLowerCase());
+  return known ?? { icon: "HelpCircle", label, tone: "muted" };
+}
+
+export interface ReportBodyProps {
+  nodes: ReportNode[];
+  resolvable: Set<string>;
+  onCite: (id: string) => void;
+  /** Opens several statements at once (all those one publisher backs). */
+  onOpen?: (ids: string[]) => void;
+  preview?: Preview;
+  /** Publisher shown for a citation, for example "iea.org". */
+  sourceOf?: (claimId: string) => string | null;
+}
+
+const HEADING = {
+  1: "text-2xl mt-12",
+  2: "text-2xl mt-12",
+  3: "text-xl mt-8",
+} as const;
+
+/**
+ * The report as a reading column of about 70 characters: the answer first and larger, findings with
+ * their certainty and publishers on a line of their own, and look-up sections folded at the end.
+ */
+export function ReportBody({ nodes, resolvable, onCite, onOpen, preview, sourceOf }: ReportBodyProps) {
   const inl = (x: Inline[]) => <Inlines nodes={x} resolvable={resolvable} onCite={onCite} preview={preview} />;
-  // The answer is what the reader came for, so the paragraph under "Bottom line" is set apart.
+  const layout = layoutReport(nodes);
   const isAnswer = (i: number) => {
     const before = nodes[i - 1];
-    return before?.type === "heading" && before.inline.length === 1 && before.inline[0]?.t === "text" && before.inline[0].text === "Bottom line";
+    return before?.type === "heading" && plainText(before.inline) === "Bottom line";
   };
+
+  const item = (it: Inline[], j: number) => {
+    const finding = splitFinding(it);
+    if (finding) {
+      return (
+        <li key={j} className="py-4 first:pt-1">
+          <p>{inl(finding.body)}</p>
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-sm text-text-muted">
+            {finding.certainty?.t === "certainty" ? <StateChip spec={certaintyChip(finding.certainty.value)} /> : null}
+            <Citations ids={finding.cites} resolvable={resolvable} onCite={onCite} onOpen={onOpen} preview={preview} sourceOf={sourceOf} />
+            {finding.note.length > 0 ? (
+              <span className="flex flex-wrap items-center gap-x-1.5">
+                {noteParts(finding.note).map((part, k) =>
+                  typeof part === "string" ? (
+                    <span key={k}>{part}</span>
+                  ) : (
+                    <Citations key={k} ids={part} resolvable={resolvable} onCite={onCite} onOpen={onOpen} preview={preview} sourceOf={sourceOf} />
+                  ),
+                )}
+              </span>
+            ) : null}
+          </p>
+        </li>
+      );
+    }
+    const challenge = splitChallenge(it);
+    if (challenge) {
+      return (
+        <li key={j} className="py-4 first:pt-1">
+          <p>{challenge.attack}</p>
+          <p className="mt-1.5 font-sans text-sm leading-relaxed text-text-muted">
+            <span className="mr-2">
+              <StateChip spec={outcomeByLabel(challenge.outcome)} />
+            </span>
+            Would change the conclusion if: {challenge.changesIf}
+          </p>
+        </li>
+      );
+    }
+    return null;
+  };
+
+  const block = ({ index: i, node: n }: NumberedNode) => {
+    switch (n.type) {
+      case "heading": {
+        const Tag = n.level <= 2 ? "h2" : "h3";
+        return (
+          <Tag key={i} id={headingId(i)} className={`${HEADING[n.level as 1 | 2 | 3] ?? HEADING[3]} scroll-mt-32 font-semibold leading-snug first:mt-0`}>
+            {inl(n.inline)}
+          </Tag>
+        );
+      }
+      case "paragraph":
+        return (
+          <p key={i} className={isAnswer(i) ? "mt-3 text-xl leading-relaxed" : "my-4"}>
+            {inl(n.inline)}
+          </p>
+        );
+      case "list": {
+        const rich = n.items.map(item);
+        if (rich.every(Boolean)) {
+          return (
+            <ul key={i} className="my-2 divide-y divide-border-hairline">
+              {rich}
+            </ul>
+          );
+        }
+        return (
+          <ul key={i} className="my-4 list-disc space-y-2 pl-5 marker:text-text-muted">
+            {n.items.map((it, j) => rich[j] ?? <li key={j}>{inl(it)}</li>)}
+          </ul>
+        );
+      }
+      case "table":
+        return (
+          <div key={i} className="my-4 overflow-x-auto font-sans text-sm">
+            <table className="w-full text-left">
+              <thead>
+                <tr>
+                  {n.header.map((h, j) => (
+                    <th key={j} scope="col" className="border-b border-border-strong py-2 pr-4 font-semibold">
+                      {inl(h)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {n.rows.map((r, j) => (
+                  <tr key={j}>
+                    {r.map((c, k) => (
+                      <td key={k} className="border-b border-border-hairline py-2 pr-4 align-top">
+                        {inl(c)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+    }
+  };
+
   return (
     <div className="font-display max-w-[70ch] text-lg leading-relaxed">
-      {nodes.map((n, i) => {
-        switch (n.type) {
-          case "heading": {
-            const cls = n.level === 1 ? HEADING[1] : n.level === 2 ? HEADING[2] : HEADING[3];
-            return (
-              <h3 key={i} id={headingId(i)} className={`${cls} mt-8 scroll-mt-20 font-semibold leading-snug first:mt-0`}>
-                {inl(n.inline)}
-              </h3>
-            );
-          }
-          case "paragraph":
-            return (
-              <p key={i} className={isAnswer(i) ? "my-3 rounded-lg border border-brand/30 bg-accent/40 p-4 text-xl font-medium leading-relaxed" : "my-3"}>
-                {inl(n.inline)}
-              </p>
-            );
-          case "list":
-            return (
-              <ul key={i} className="my-3 list-disc pl-6">
-                {n.items.map((it, j) => (
-                  <li key={j} className="my-1">
-                    {inl(it)}
-                  </li>
-                ))}
-              </ul>
-            );
-          case "table":
-            return (
-              <div key={i} className="my-4 overflow-x-auto font-sans text-base">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr>
-                      {n.header.map((h, j) => (
-                        <th key={j} className="border-b border-border-strong p-2 font-semibold">
-                          {inl(h)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {n.rows.map((r, j) => (
-                      <tr key={j}>
-                        {r.map((c, k) => (
-                          <td key={k} className="border-b border-border-hairline p-2 align-top">
-                            {inl(c)}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            );
-        }
-      })}
+      {layout.main.map(block)}
+      {layout.reference.length > 0 ? (
+        <div className="mt-14 border-t border-border-hairline">
+          {layout.reference.map((r) => (
+            <details key={r.index} id={headingId(r.index)} className="disclosure scroll-mt-32 border-b border-border-hairline py-3">
+              <summary className="font-sans text-base font-semibold text-text">{r.title}</summary>
+              <div className="pb-2 pl-4 text-base">{r.body.map(block)}</div>
+            </details>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

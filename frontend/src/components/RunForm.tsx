@@ -1,5 +1,5 @@
 import type { Mode } from "@contracts/types";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { USE_MOCK } from "../config/env";
 import { clearDraft, peekDraft } from "../lib/digDeeper";
@@ -8,7 +8,7 @@ import { DEMO_QUESTION, type ServerModes, initialMode, isReplayMiss } from "../l
 import { errorText, useSession } from "../state/useRunSession";
 import { Banner } from "./ui/Banner";
 import { Button } from "./ui/Button";
-import { Icon, type IconName } from "./ui/Icon";
+import { Icon } from "./ui/Icon";
 import { Input } from "./ui/input";
 
 const EXAMPLES = [
@@ -17,17 +17,15 @@ const EXAMPLES = [
   { label: "Solar rooftop pricing", q: "What do residential rooftop solar systems cost in Karnataka and is demand growing?" },
 ];
 
-const MODES: Array<{ mode: Mode; title: string; icon: IconName; text: string }> = [
+const MODES: Array<{ mode: Mode; title: string; text: string }> = [
   {
     mode: "LIVE",
     title: "Live research",
-    icon: "Activity",
     text: "Searches the web and calls the model now. Usually takes several minutes and uses search and model credits.",
   },
   {
     mode: "REPLAY",
     title: "Recorded demo",
-    icon: "RotateCcw",
     text: "Replays a recorded run of the e-scooter example: no network, no cost. Other questions cannot be replayed.",
   },
 ];
@@ -75,10 +73,9 @@ export function RunForm() {
   const [mode, setMode] = useState<Mode>(() => initialMode(server, !!draft));
   const [modeTouched, setModeTouched] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const questionRef = useRef<HTMLInputElement>(null);
+  const questionRef = useRef<HTMLTextAreaElement>(null);
 
   // Once the server answers, start on its default unless the user already picked a mode.
   useEffect(() => {
@@ -99,18 +96,6 @@ export function RunForm() {
     }
   };
   const replayMiss = isReplayMiss(mode, question, { geography, time_horizon: horizon, constraints });
-
-  // Debounced search animation while typing
-  useEffect(() => {
-    if (question.trim()) {
-      setIsLoading(true);
-      const timer = setTimeout(() => {
-        setIsLoading(false);
-      }, 500);
-      return () => clearTimeout(timer);
-    }
-    setIsLoading(false);
-  }, [question]);
 
   const submit = async (e?: FormEvent) => {
     if (e) e.preventDefault();
@@ -147,23 +132,26 @@ export function RunForm() {
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      submit();
+      void submit();
     }
   };
 
+  const nearLimit = question.length > MAX_QUESTION * 0.8;
+  const scoped = !!(geography || horizon || constraints || pinnedText);
+
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-5" aria-label="Start a research run">
+    <form onSubmit={submit} noValidate className="flex flex-col gap-6" aria-label="Start a research run">
       {draft ? (
         <Banner tone="info">
           <span>
-            Prefilled from a gap in run <span className="mono">{draft.fromRunId}</span>. Review the question, then press
-            Start run. This starts a new run, and a live run uses search and model credits.{" "}
+            Prefilled from a gap in run <span className="mono">{draft.fromRunId}</span>. Nothing has started: review the question, then press
+            Start run. A live run uses search and model credits.{" "}
             <button
               type="button"
-              className="underline font-semibold"
+              className="font-semibold underline"
               onClick={() => {
                 clearDraft();
                 setDraft(null);
@@ -176,228 +164,152 @@ export function RunForm() {
         </Banner>
       ) : null}
 
-      {/* Main Question Animated Search Bar */}
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between">
-          <label htmlFor="question" className="label text-text-muted">
-            Research question <span className="text-bad-fg">*</span>
+      <div>
+        <div
+          className={`rounded-xl border bg-surface transition-shadow focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20 ${
+            fieldError ? "border-bad-fg" : "border-border-strong"
+          }`}
+        >
+          <label htmlFor="question" className="block px-4 pt-3 text-sm font-semibold text-text-muted">
+            Research question
           </label>
-          <span id="question-count" className="mono text-sm text-text-muted">
-            {question.length}/{MAX_QUESTION}
-          </span>
-        </div>
-
-        <div className="relative flex items-center">
-          <Input
+          <textarea
             id="question"
             ref={questionRef}
-            type="search"
+            rows={3}
             maxLength={MAX_QUESTION}
             value={question}
-            placeholder="What do you need to know, and what decision does it feed?"
+            placeholder="For example: should we enter the Indian EV fleet market in 2027?"
             onKeyDown={handleKeyDown}
             onChange={(e) => {
               setQuestion(e.target.value);
               if (fieldError) setFieldError(null);
             }}
-            className={`peer pe-4 ps-10 h-11 text-sm bg-surface transition-all ${
-              fieldError ? "border-bad-fg ring-2 ring-bad-fg/20" : ""
-            }`}
+            className="field-sizing-content block max-h-80 min-h-24 w-full resize-none bg-transparent px-4 py-1.5 text-lg leading-relaxed text-text outline-none placeholder:text-text-muted"
             aria-required="true"
             aria-invalid={fieldError ? true : undefined}
-            aria-describedby={fieldError ? "question-error question-count" : "question-count"}
+            aria-describedby={fieldError ? "question-error" : undefined}
           />
-          <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center justify-center ps-3 text-text-muted peer-disabled:opacity-50">
-            {isLoading ? (
-              <Icon
-                name="LoaderCircle"
-                size={18}
-                className="animate-spin text-brand-secondary"
-                aria-hidden
-              />
-            ) : (
-              <Icon name="Search" size={18} aria-hidden />
-            )}
+          <div className="flex items-center justify-end gap-4 px-3 pb-3">
+            {nearLimit ? (
+              <span className="tabular text-sm text-text-muted">
+                {question.length} of {MAX_QUESTION} characters
+              </span>
+            ) : null}
+            <Button type="submit" variant="primary" disabled={busy} icon={busy ? undefined : <Icon name="ArrowRight" size={16} aria-hidden />}>
+              {busy ? "Starting..." : "Start run"}
+            </Button>
           </div>
         </div>
-
         {fieldError ? (
-          <p id="question-error" role="alert" className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-bad-fg">
+          <p id="question-error" role="alert" className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-bad-fg">
             <Icon name="XOctagon" size={14} aria-hidden /> {fieldError}
           </p>
         ) : null}
-      </div>
-
-      {/* Suggested Templates */}
-      <div className="flex flex-col gap-2">
-        <span className="label text-text-muted">
-          Try example questions:
-        </span>
-        <div className="flex flex-wrap items-center gap-2">
-          {EXAMPLES.map((x) => (
-            <button
-              key={x.label}
-              type="button"
-              className="inline-flex items-center rounded-lg border border-border-hairline bg-surface px-3 py-1.5 text-sm font-medium text-text-muted transition-all hover:border-brand-secondary hover:text-brand-secondary hover:bg-surface-2 active:scale-98 pointer-coarse:min-h-11"
-              onClick={() => {
-                setQuestion(x.q);
-                setFieldError(null);
-              }}
-            >
-              {x.label}
-            </button>
+        <p className="mt-3 text-sm leading-relaxed text-text-muted">
+          Try:{" "}
+          {EXAMPLES.map((x, i) => (
+            <span key={x.label}>
+              {i > 0 ? ", " : ""}
+              <button
+                type="button"
+                className="text-text underline decoration-border-strong hover:text-brand"
+                onClick={() => {
+                  setQuestion(x.q);
+                  setFieldError(null);
+                }}
+              >
+                {x.label}
+              </button>
+            </span>
           ))}
-        </div>
+        </p>
       </div>
 
-      {/* Scope Parameters */}
-      <div className="rounded-xl border border-border-hairline bg-surface-2/40 p-4 flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <span className="label text-text-muted">
-            Scope &amp; Constraints
-          </span>
-          <span className="text-sm text-text-muted">Optional search steer</span>
-        </div>
+      {error ? <Banner tone="bad">{error}</Banner> : null}
+      {replayMiss ? (
+        <Banner tone="warn">
+          The recorded demo only covers the e-scooter example with nothing narrowed, so this run would stop with an error.
+          {liveDisabled ? " Use the e-scooter example." : " Use the e-scooter example, or switch to live research."}
+        </Banner>
+      ) : null}
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="geography" className="label">
-              Geography
-            </label>
-            <Input
-              id="geography"
-              value={geography}
-              placeholder="e.g. Bengaluru"
-              onChange={(e) => setGeography(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="horizon" className="label">
-              Time horizon
-            </label>
-            <Input
-              id="horizon"
-              value={horizon}
-              placeholder="e.g. 2027"
-              onChange={(e) => setHorizon(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="constraints" className="label">
-              Constraints
-            </label>
-            <Input
-              id="constraints"
-              value={constraints}
-              placeholder="e.g. under 50 lakh"
-              onChange={(e) => setConstraints(e.target.value)}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Mode Selector */}
-      <fieldset className="flex flex-col gap-2">
-        <legend className="label mb-1">
-          Run type
-        </legend>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <fieldset>
+        <legend className="text-sm font-semibold">Run type</legend>
+        <div className="mt-2 grid gap-x-8 gap-y-3 sm:grid-cols-2">
           {MODES.map((m) => {
-            const selected = mode === m.mode;
             const disabled = m.mode === "LIVE" && liveDisabled;
             return (
-              <label
-                key={m.mode}
-                className={`relative flex flex-col rounded-xl border p-4 transition-all select-none ${
-                  disabled
-                    ? "cursor-not-allowed border-border-hairline bg-surface opacity-60"
-                    : selected
-                      ? "cursor-pointer border-brand-secondary bg-brand-secondary/10 shadow-elevation ring-1 ring-brand-secondary"
-                      : "cursor-pointer border-border-hairline bg-surface hover:border-border-strong hover:bg-surface-2"
-                }`}
-              >
+              <label key={m.mode} className={`flex items-start gap-2.5 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
                 <input
                   type="radio"
                   name="mode"
-                  className="sr-only"
-                  checked={selected}
+                  className="mt-1 h-4 w-4 shrink-0 accent-brand"
+                  checked={mode === m.mode}
                   disabled={disabled}
                   onChange={() => chooseMode(m.mode)}
                 />
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm text-text">
-                    {m.title} <span className="mono font-normal text-text-muted">{m.mode}</span>
-                  </span>
-                  {selected ? (
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-secondary text-on-brand">
-                      <Icon name="Check" size={13} aria-hidden />
-                    </span>
-                  ) : (
-                    <span className="h-4 w-4 rounded-full border border-border-strong" />
-                  )}
-                </div>
-                <span className="mt-2 text-sm leading-relaxed text-text-muted">{disabled ? LIVE_UNAVAILABLE : m.text}</span>
+                <span>
+                  <span className={`block font-medium ${disabled ? "text-text-muted" : ""}`}>{m.title}</span>
+                  <span className="block text-sm leading-relaxed text-text-muted">{disabled ? LIVE_UNAVAILABLE : m.text}</span>
+                </span>
               </label>
             );
           })}
         </div>
       </fieldset>
 
-      {mode === "LIVE" ? (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <label htmlFor="pinned" className="label text-text-muted">
-              Pages to include
-            </label>
-            <span className="text-sm text-text-muted">Optional, up to {MAX_PINNED}</span>
+      <details className="disclosure" open={scoped || undefined}>
+        <summary className="text-sm font-semibold">Narrow the question or add pages (optional)</summary>
+        <div className="mt-4 flex flex-col gap-5 pl-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            {(
+              [
+                ["geography", "Place", "Bengaluru", geography, setGeography],
+                ["horizon", "Time period", "2027", horizon, setHorizon],
+                ["constraints", "Constraints", "Under 50 lakh", constraints, setConstraints],
+              ] as const
+            ).map(([id, label, example, value, set]) => (
+              <div key={id} className="flex flex-col gap-1.5">
+                <label htmlFor={id} className="text-sm font-semibold">
+                  {label}
+                </label>
+                <Input id={id} value={value} placeholder={example} onChange={(e) => set(e.target.value)} />
+              </div>
+            ))}
           </div>
-          <textarea
-            id="pinned"
-            rows={3}
-            value={pinnedText}
-            placeholder={"One web address per line, e.g. a report or policy PDF you trust\nhttps://example.gov.in/ev-policy.pdf"}
-            onChange={(e) => setPinnedText(e.target.value)}
-            onBlur={() => setPinnedChecked(true)}
-            aria-invalid={pinnedError ? true : undefined}
-            aria-describedby="pinned-help"
-            className={`w-full rounded-lg border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus-visible:border-brand-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-secondary/20 ${
-              pinnedError ? "border-bad-fg" : "border-border-hairline"
-            }`}
-          />
-          {pinnedError ? (
-            <p id="pinned-help" role="alert" className="flex items-center gap-1.5 text-sm font-semibold text-bad-fg">
-              <Icon name="XOctagon" size={14} aria-hidden /> {pinnedError}
-            </p>
-          ) : (
-            <p id="pinned-help" className="text-sm text-text-muted">
-              These pages are always fetched and checked against every part of the question. Sites that block automated
-              requests will still show as unavailable.
-            </p>
-          )}
+          {mode === "LIVE" ? (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="pinned" className="text-sm font-semibold">
+                Pages to include, up to {MAX_PINNED}
+              </label>
+              <textarea
+                id="pinned"
+                rows={3}
+                value={pinnedText}
+                placeholder="https://example.gov.in/ev-policy.pdf"
+                onChange={(e) => setPinnedText(e.target.value)}
+                onBlur={() => setPinnedChecked(true)}
+                aria-invalid={pinnedError ? true : undefined}
+                aria-describedby="pinned-help"
+                className={`w-full rounded-lg border bg-surface px-3 py-2 text-base text-text placeholder:text-text-muted focus-visible:border-brand focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/20 ${
+                  pinnedError ? "border-bad-fg" : "border-border-strong"
+                }`}
+              />
+              {pinnedError ? (
+                <p id="pinned-help" role="alert" className="flex items-center gap-1.5 text-sm font-semibold text-bad-fg">
+                  <Icon name="XOctagon" size={14} aria-hidden /> {pinnedError}
+                </p>
+              ) : (
+                <p id="pinned-help" className="text-sm text-text-muted">
+                  One web address per line. These are always read and checked against every part of the question. Sites that block automated
+                  requests still show as unavailable.
+                </p>
+              )}
+            </div>
+          ) : null}
         </div>
-      ) : null}
-
-      {replayMiss ? (
-        <Banner tone="warn">
-          The recorded demo only covers the e-scooter example with an empty scope, so this run would stop with an error.
-          {liveDisabled ? " Use the e-scooter example." : " Use the e-scooter example, or switch to live research."}
-        </Banner>
-      ) : null}
-
-      {error ? <Banner tone="bad">{error}</Banner> : null}
-
-      <div className="pt-1">
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          disabled={busy}
-          className="w-full sm:w-auto min-w-[180px] shadow-elevation transition-all font-semibold"
-          icon={<Icon name={busy ? "Activity" : "ArrowRight"} size={18} className={busy ? "blink" : undefined} aria-hidden />}
-        >
-          {busy ? "Starting run..." : "Start run"}
-        </Button>
-      </div>
+      </details>
     </form>
   );
 }

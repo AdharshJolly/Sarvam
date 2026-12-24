@@ -26,9 +26,9 @@ describe("account usage", () => {
     expect(quotaPercent(usage({ quota_usd: 0, cost_usd: 0 }))).toBe(100);
   });
 
-  test("no quota: shows Unlimited and no progress bar", () => {
+  test("no quota: says so and no progress bar", () => {
     const out = html(<AccountUsage usage={usage()} error={null} />);
-    expect(out).toContain("Unlimited");
+    expect(out).toContain("No limit");
     expect(out).toContain("Research runs");
     expect(out).not.toContain("progressbar");
   });

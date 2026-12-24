@@ -1,40 +1,28 @@
 import type { Run } from "@contracts/types";
 import { Icon } from "./ui/Icon";
 
-/** Always-visible LIVE / REPLAY badge. State = colour + icon + text (never colour alone). */
-export function ModeBadge({
-  mode,
-  pulsing = false,
-  iconOnly = false,
-}: {
-  mode: Run["mode"] | null;
-  pulsing?: boolean;
-  /** Show only the icon (the collapsed rail); the accessible name still carries the full label. */
-  iconOnly?: boolean;
-}) {
+/**
+ * Whether a run searched the web or replays a recording. Shown on every run. Only a live run that is
+ * still going pulses; a replay is never worded or coloured like a live one.
+ */
+export function ModeBadge({ mode, pulsing = false, iconOnly = false }: { mode: Run["mode"] | null; pulsing?: boolean; iconOnly?: boolean }) {
   const label = mode === "REPLAY" ? "REPLAY (recorded)" : (mode ?? "NO RUN");
-  
-  let classes = "inline-flex w-fit items-center gap-1.5 rounded-full border py-1 text-sm font-bold tracking-widest transition-colors " + (iconOnly ? "px-1.5 " : "px-3 max-sm:px-1.5 ");
-  if (mode === "LIVE") classes += "border-ok-border text-ok-fg bg-ok-bg";
-  else if (mode === "REPLAY") classes += "border-warn-border text-warn-fg bg-warn-bg";
-  else classes += "border-border-hairline text-text-muted bg-surface-2";
-  
+  const text = mode === "REPLAY" ? "Replay of a recorded run" : mode === "LIVE" ? "Live run" : "No run";
+  const running = mode === "LIVE" && pulsing;
   return (
     <span
       role="status"
       aria-label={`Run mode: ${label}`}
-      className={classes}
+      className={`inline-flex w-fit items-center gap-1.5 text-sm font-semibold ${
+        mode === "REPLAY" ? "rounded bg-warn-bg px-1.5 py-0.5 text-warn-fg" : running ? "text-ok-fg" : "text-text"
+      }`}
     >
-      {mode === "LIVE" && pulsing ? (
-        <span className="h-2 w-2 rounded-full bg-ok-fg animate-pulse" aria-hidden="true" />
-      ) : mode === "LIVE" ? (
-        <Icon name="Activity" size={12} aria-hidden />
-      ) : mode === "REPLAY" ? (
-        <Icon name="RotateCcw" size={12} aria-hidden />
+      {running ? (
+        <span className="pulse-dot" aria-hidden="true" />
       ) : (
-        <Icon name="Circle" size={12} aria-hidden />
+        <Icon name={mode === "REPLAY" ? "RotateCcw" : mode === "LIVE" ? "Globe" : "Circle"} size={14} aria-hidden />
       )}
-      {iconOnly ? null : <span className="max-sm:sr-only">{label}</span>}
+      {iconOnly ? null : text}
     </span>
   );
 }

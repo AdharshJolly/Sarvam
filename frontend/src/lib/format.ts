@@ -18,6 +18,44 @@ export function formatSeconds(s: number): string {
   return m > 0 ? `${m}m ${sec}s` : `${sec}s`;
 }
 
+/** "23 Dec 2026", the one date form used across the app. */
+export function formatDate(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : Number.NaN;
+  if (Number.isNaN(t)) return "date unknown";
+  return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+export function formatDateTime(iso: string): string {
+  return `${formatDate(iso)}, ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+/** How many source pages a coverage cell counted, from the reason stored with it. */
+export function sourceCount(reason: string | undefined): number | null {
+  const m = /^(\d+) sources?, \d+ origins?/.exec(reason ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+/** Stored names such as "market_size" as words. */
+export function humanise(name: string): string {
+  return name.replaceAll("_", " ");
+}
+
+/** A stored figure as words: "Battery cost: 30,000 INR per month". The name often repeats the unit, so that is dropped. */
+export function figureText(c: { attribute?: string | null; value_num?: number | null; unit?: string | null; period?: string | null }): string | null {
+  if (c.value_num == null) return null;
+  const unit = c.unit ?? "";
+  let name = sentence(c.attribute ?? "value");
+  if (unit && name.toLowerCase().endsWith(` ${humanise(unit).toLowerCase()}`)) name = name.slice(0, -unit.length - 1);
+  const period = c.period && c.period !== "one_time" ? ` per ${humanise(c.period)}` : "";
+  return `${name}: ${c.value_num.toLocaleString()} ${humanise(unit)}`.trim() + period;
+}
+
+/** The same, with a capital first letter: "vendor_blog" reads "Vendor blog". */
+export function sentence(name: string): string {
+  const t = humanise(name);
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 export type AgeBucket = "under 12 months" | "12 to 36 months" | "over 36 months" | "date unknown";
 
 /** Freshness badge only; never used in scoring. */
@@ -69,8 +107,27 @@ const SHORT_OF_ORIGINS = /^(.*): (\d+) of the (\d+) independent origins required
  */
 export function coverageReasonText(reason: string): string {
   const m = SHORT_OF_ORIGINS.exec(reason);
-  if (!m) return reason;
+  if (!m) return plainStates(reason);
   const [, summary, have, need, rest] = m;
   const verb = have === "1" ? "fully supports" : "fully support";
-  return `${summary}, but only ${have} ${verb} this slot; ${need} independent origins are needed.${rest}`;
+  return `${summary}, but only ${have} ${verb} this point; ${need} independent sources are needed.${rest}`;
+}
+
+/** Why a topic is short, in the page's words; null when every key point under it holds up. */
+export function rollupText(state: CoverageState, reason: string): string | null {
+  if (state === "GREEN") return null;
+  return plainStates(reason).replace(/^Worst critical slot: /, "Weakest key point: ");
+}
+
+/** "1 challenge(s)" and "5 of 6 challenge(s)" as a person would write them. */
+export function plainPlurals(text: string): string {
+  return text.replace(/(?:(\d+)((?: [a-z]+)*? ))?([A-Za-z]+)\(s\)/g, (_, n: string | undefined, mid: string | undefined, word: string) => {
+    const noun = n === "1" ? word : `${word}s`;
+    return n === undefined ? noun : `${n}${mid ?? " "}${noun}`;
+  });
+}
+
+/** Stored state names inside a sentence, in the words the rest of the page uses. */
+export function plainStates(text: string): string {
+  return plainPlurals(text).replace(/\b(GREEN|AMBER|RED)\b/g, (s) => stateStyle(s as CoverageState).label.toLowerCase());
 }

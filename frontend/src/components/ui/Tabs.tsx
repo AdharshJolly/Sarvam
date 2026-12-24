@@ -43,7 +43,7 @@ export function Tabs<T extends string>({ label, items, active, onChange, renderP
       <div
         role="tablist"
         aria-label={label}
-        className={`tab-bar flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-border-hairline)] ${listClassName}`.trim()}
+        className={`tab-bar flex gap-2 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-border-hairline)] ${listClassName}`.trim()}
       >
         {items.map((item, index) => {
           const selected = active === item.id;
@@ -61,14 +61,14 @@ export function Tabs<T extends string>({ label, items, active, onChange, renderP
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(item.id)}
               onKeyDown={(e) => onKeyDown(e, index)}
-              className={`inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-4 py-2 text-base transition-colors focus-visible:-outline-offset-2 ${
+              className={`inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-3 py-2 text-base transition-colors focus-visible:-outline-offset-2 ${
                 selected
                   ? "border-brand-secondary font-semibold text-text"
                   : "border-transparent text-text-muted hover:border-border-strong hover:text-text"
               }`}
             >
               {item.label}
-              {item.count ? <span className="text-sm font-normal text-text-muted">({item.count})</span> : null}
+              {item.count ? <span className="tabular text-sm font-normal text-text-muted">({item.count})</span> : null}
             </button>
           );
         })}
@@ -80,7 +80,7 @@ export function Tabs<T extends string>({ label, items, active, onChange, renderP
           id={`panel-${item.id}`}
           aria-labelledby={`tab-${item.id}`}
           hidden={active !== item.id}
-          className="pt-4"
+          className="pt-8"
         >
           {active === item.id ? renderPanel(item.id) : null}
         </div>

@@ -13,6 +13,10 @@
     top: 0;
     width: 100%;
   }
+  /* The dark theme also sets this on <html> itself. */
+  :root {
+    color-scheme: light !important;
+  }
   .print-area .card,
   .print-area article,
   .print-area section {

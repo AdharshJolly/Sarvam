@@ -72,7 +72,6 @@ describe("Simple mode shows no raw enum values", () => {
             challenges={Object.values(view.challenges)}
             onOpenSlot={noop}
             onOpenConflicts={noop}
-            onViewReport={noop}
           />,
         ),
       ];
