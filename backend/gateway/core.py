@@ -29,6 +29,7 @@ from backend.gateway.llm import (
     parse_structured,
 )
 from backend.gateway.record_replay import RecordMode, RecordReplay
+from backend.gateway.replay_ids import ReplayIds
 from backend.gateway.search import SearchHit, SearchProvider
 from contracts.config import Settings
 from contracts.models import Budget, BudgetUsage, FailureType, Mode
@@ -110,8 +111,10 @@ class ToolGateway:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         run_id: str | None = None,
+        replay_ids: ReplayIds | None = None,
     ) -> None:
         self.settings = settings
+        self._replay_ids = replay_ids
         self.run_id = run_id
         self.llm_ops: list[LLMOpStats] = []
         self._cost_reported = 0.0
@@ -393,6 +396,9 @@ class ToolGateway:
         """
         cfg = ROLE_SETTINGS[role]
         model = model_for(role, self.settings)
+        own_ids: dict[str, str] = {}
+        if self._replay_ids is not None:
+            payload, own_ids = self._replay_ids.outgoing(payload)
         messages = build_messages(
             prompt_id, schema, payload, compact=self.settings.llm_compact_json
         )
@@ -419,7 +425,7 @@ class ToolGateway:
                     op.output_tokens = (op.output_tokens or 0) + tout
                 self._account_cost(op, role, m["cost_usd"], tin, tout)
                 try:
-                    value = parse_structured(raw["text"], schema)
+                    value = parse_structured(ReplayIds.incoming(raw["text"], own_ids), schema)
                 except ValueError as exc:  # pydantic.ValidationError is a ValueError
                     last_error = exc
                     messages = [

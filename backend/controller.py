@@ -21,6 +21,7 @@ from backend.gateway.core import ToolGateway
 from backend.gateway.fetch import Fetcher, HttpFetcher
 from backend.gateway.llm import llm_from_settings
 from backend.gateway.record_replay import RecordMode, RecordReplay
+from backend.gateway.replay_ids import ReplayIds
 from backend.gateway.search import (
     SearchProvider,
     search_extras_from_settings,
@@ -146,7 +147,13 @@ def apply_replay_profile(settings: Settings, run: Run) -> tuple[Settings, Run]:
     return settings, run.model_copy(update={"budget": Budget(**knobs["budget"])})
 
 
-def build_gateway(settings: Settings, run: Run, deps: RunnerDeps | None, on_warning) -> ToolGateway:
+def build_gateway(
+    settings: Settings,
+    run: Run,
+    deps: RunnerDeps | None,
+    on_warning,
+    replay_ids: ReplayIds | None = None,
+) -> ToolGateway:
     """Assemble the gateway for one run. Missing credentials raise a typed BLOCKED error."""
     deps = deps or RunnerDeps()
     kwargs: dict[str, Any] = {}
@@ -159,6 +166,7 @@ def build_gateway(settings: Settings, run: Run, deps: RunnerDeps | None, on_warn
             mode=Mode.REPLAY,
             recorder=RecordReplay(settings.record_dir, RecordMode.REPLAY),
             on_warning=on_warning,
+            replay_ids=replay_ids,
             run_id=run.id,
             **kwargs,
         )
@@ -332,7 +340,7 @@ async def run_research(
                 BudgetWarningPayload(limit=w.limit, used=w.used, max=w.max),
             )
 
-        gateway = build_gateway(settings, run, deps, warn)
+        gateway = build_gateway(settings, run, deps, warn, ReplayIds(conn, run_id))
         if handle is not None:
             gateway.stop_requested = handle.stop_event
             handle.gateway = gateway

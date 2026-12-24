@@ -18,6 +18,7 @@ import pytest
 
 from backend.controller import RunnerDeps, run_research
 from backend.gateway import GatewayError
+from backend.gateway.replay_ids import ReplayIds
 from backend.store.db import init_db
 from contracts.config import Settings, Thresholds
 from contracts.models import Budget, FailureType, Mode, Scope
@@ -73,14 +74,14 @@ def settings(tmp_path, name: str) -> Settings:
     )
 
 
-def start_run(st: Settings, mode: Mode, budget: Budget) -> None:
+def start_run(st: Settings, mode: Mode, budget: Budget, run_id: str = RUN_ID) -> None:
     init_db(st.db_path).close()
     conn = sqlite3.connect(st.db_path)
     conn.execute(
         "INSERT INTO runs (id, question, scope_json, mode, budget_json, status, started_at)"
         " VALUES (?, ?, ?, ?, ?, 'queued', ?)",
         (
-            RUN_ID,
+            run_id,
             QUESTION,
             Scope().model_dump_json(),
             mode.value,
@@ -159,3 +160,48 @@ def test_a_replayed_run_reproduces_the_recorded_run_event_for_event(
     if max_fetches >= 40:  # and to finish a whole challenge round
         assert {"challenge.outcome", "round.started"} <= types
     assert not [e for e in replayed if "replay miss" in e[4]]
+
+
+def test_a_recording_replays_on_a_database_that_already_holds_a_run(tmp_path, monkeypatch):
+    """CL-40: ids are unique across the database, so the second replay has other numbers."""
+    _, rep = asyncio.run(record_then_replay(tmp_path, monkeypatch, 1, 40))
+    start_run(rep, Mode.REPLAY, Budget(max_searches=40, max_fetches=40), "R_SECOND")
+    asyncio.run(run_research("R_SECOND", settings=rep))
+    conn = sqlite3.connect(rep.db_path)
+
+    def of(run_id: str) -> tuple:
+        claims = conn.execute(
+            "SELECT id, slot_id, text, quote, status FROM claims WHERE run_id=?"
+            " ORDER BY CAST(SUBSTR(id, 2) AS INTEGER)",
+            (run_id,),
+        ).fetchall()
+        types = conn.execute("SELECT type FROM events WHERE run_id=? ORDER BY id", (run_id,))
+        return [c[0] for c in claims], [c[1:] for c in claims], types.fetchall()
+
+    first, second = of(RUN_ID), of("R_SECOND")
+    conn.close()
+    assert first[1] and not set(first[0]) & set(second[0])  # really other ids
+    assert first[1:] == second[1:]
+
+
+def test_replay_ids_change_ids_only(tmp_path):
+    st = settings(tmp_path, "ids")
+    start_run(st, Mode.REPLAY, Budget())
+    conn = sqlite3.connect(st.db_path)
+    conn.executemany(
+        "INSERT INTO sources (id, run_id, url, canonical_url, domain, publisher, source_type,"
+        " authority_tier, status) VALUES (?, ?, ?, ?, 'a', 'a', 'news', 2, 'fetched')",
+        [(i, RUN_ID, f"https://a.example/{i}", f"a.example/{i}") for i in ("S9", "S10")],
+    )
+    out, back = ReplayIds(conn, RUN_ID).outgoing(
+        {"id": "S9", "ids": ["S10"], "untrusted": [{"id": "S9", "text": "The Ola S10 scooter"}]}
+    )
+    conn.close()
+    assert out == {
+        "id": "S1",
+        "ids": ["S2"],
+        "untrusted": [{"id": "S1", "text": "The Ola S10 scooter"}],
+    }
+    assert ReplayIds.incoming('{"id": "S2", "why": "S1 and S3"}', back) == (
+        '{"id": "S10", "why": "S9 and S3"}'
+    )
