@@ -7,6 +7,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from backend import app as app_module
 from backend.app import create_app
 from backend.gateway import GatewayError
 from backend.scholar import grow
@@ -367,6 +368,39 @@ def test_only_the_owner_extends_and_within_the_quota(s):
     assert s.c.post(url, json=body_).status_code == 403
     assert s.c.post(f"{url}/file", content=b"%PDF-").status_code == 403
     assert s.c.post(url, json=body_, headers=mine).status_code == 403
+
+
+@pytest.mark.parametrize("change", ["quota", "slot", "owner"])
+def test_limits_reached_during_an_upload_still_count(s, monkeypatch, change):
+    made = s.c.post(
+        "/api/auth/register",
+        json={"email": "slow@example.org", "password": "secret-pass", "display_name": "A"},
+    ).json()
+    mine, uid = {"Authorization": f"Bearer {made['token']}"}, made["user"]["id"]
+    conn = s.app.state.db
+    conn.execute("UPDATE runs SET user_id=? WHERE id=?", (uid, s.id))
+    conn.execute("UPDATE users SET quota_usd=100")
+    conn.commit()
+    parse = app_module.clean_pdf_isolated
+
+    async def meanwhile(*args):
+        if change == "quota":
+            conn.execute("UPDATE users SET quota_usd=0.000001")
+        elif change == "owner":
+            conn.execute("UPDATE runs SET user_id=NULL, hidden=1 WHERE id=?", (s.id,))
+        else:
+            row = dict(conn.execute("SELECT * FROM runs WHERE id=?", (s.id,)).fetchone())
+            row |= {"id": "Rother", "status": "running"}
+            marks = ",".join("?" * len(row))
+            conn.execute(f"INSERT INTO runs ({','.join(row)}) VALUES ({marks})", [*row.values()])
+        conn.commit()
+        return await parse(*args)
+
+    monkeypatch.setattr(app_module, "clean_pdf_isolated", meanwhile)
+    res = s.c.post(f"/api/runs/{s.id}/papers/file", content=pdf(NEW_TITLE, NEW_LINE), headers=mine)
+    assert res.status_code in (403, 404, 409), res.text
+    added = "SELECT COUNT(*) FROM events WHERE type='papers.added'"
+    assert conn.execute(added).fetchone()[0] == 0
 
 
 def test_the_event_stream_goes_on_to_the_new_end(s):

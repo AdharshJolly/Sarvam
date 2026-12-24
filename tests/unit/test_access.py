@@ -151,6 +151,23 @@ def test_a_very_large_request_is_refused(tmp_path):
         assert res.status_code == 413
 
 
+def in_chunks(size: int):
+    yield b'{"question": "'
+    for _ in range(size // 1000):
+        yield b"x" * 1000
+    yield b'"}'
+
+
+def test_a_body_without_a_declared_size_is_counted(tmp_path):
+    kind = {"content-type": "application/json"}
+    with make(tmp_path) as c:
+        for path in ("/api/runs", "/api/auth/login", "/api/x/papers/file"):
+            res = c.post(path, content=in_chunks(1_100_000), headers=kind)
+            assert "content-length" not in res.request.headers
+            assert res.status_code == 413, path
+        assert c.post("/api/runs", content=in_chunks(1000), headers=kind).status_code == 201
+
+
 # ---------------------------------------------------------------- hostile text
 
 

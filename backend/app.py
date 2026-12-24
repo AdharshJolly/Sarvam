@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import secrets
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -25,14 +26,14 @@ from typing import Any
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from backend import __version__, ask, auth
 from backend.admin import actions as admin_actions
 from backend.admin.router import build_admin_router
 from backend.controller import REPLAY_PROFILE, RunHandle, run_research
 from backend.gateway import BudgetExceeded, GatewayError
-from backend.limits import Attempts
+from backend.limits import Attempts, BodyLimit
 from backend.pipeline.claims import locate_quote
 from backend.pipeline.discover import classify, pinned_sources
 from backend.pipeline.pdftext import UnreadablePdf, clean_pdf_isolated
@@ -162,10 +163,6 @@ def create_app(
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
-        size = request.headers.get("content-length", "")
-        upload = request.url.path.endswith("/papers/file")
-        if size.isdigit() and int(size) > MAX_BODY_BYTES and not upload:
-            return JSONResponse({"detail": "The request is too large"}, status_code=413)
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
@@ -176,6 +173,9 @@ def create_app(
             response.headers.setdefault("Cache-Control", "no-store")  # a person's own research
         return response
 
+    # The one route that takes more counts its own bytes while it reads them.
+    upload_path = re.compile(re.escape(settings.api_prefix) + r"/runs/[^/]+/papers/file")
+    app.add_middleware(BodyLimit, most=MAX_BODY_BYTES, except_for=upload_path)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
@@ -782,6 +782,9 @@ def create_app(
             )
         finally:
             asking.discard(run_id)
+        # An upload can take minutes: owner, quota and free slot are checked again, with no await
+        # between this and the start.
+        run = growable(run_id, request)
         return start_growth(run, grow.Growth(upload=upload), request)
 
     @api.post("/runs/{run_id}/stop", status_code=202)
