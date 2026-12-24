@@ -2,7 +2,8 @@
 
 Endpoints under /api: health, POST /runs, GET /runs/{id}, GET /runs/{id}/events (SSE),
 GET /runs/{id}/state, GET /runs/{id}/claims/{cid}, GET /runs/{id}/report,
-GET /runs/{id}/files/{name} (academic runs), POST /runs/{id}/stop.
+GET /runs/{id}/files/{name} (academic runs), GET /runs/{id}/search, GET and POST
+/runs/{id}/questions, POST /runs/{id}/stop.
 
 A run executes as one asyncio task on its own DB connection (decision B-10). In the test env no
 work is started unless a runner is injected, so POST /runs stays a pure create (run row + event).
@@ -19,15 +20,17 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
-from backend import __version__, auth
+from backend import __version__, ask, auth
 from backend.admin import actions as admin_actions
 from backend.admin.router import build_admin_router
 from backend.controller import REPLAY_PROFILE, RunHandle, run_research
+from backend.gateway import BudgetExceeded, GatewayError
 from backend.pipeline.claims import locate_quote
 from backend.pipeline.discover import classify, pinned_sources
 from backend.scholar.export import FILES, build_file
@@ -44,12 +47,15 @@ from contracts.models import (
     ClaimEvidence,
     FailureType,
     Mode,
+    QuestionAsk,
     ReportView,
+    ResearchAnswer,
     ResearchType,
     Run,
     RunCreate,
     RunState,
     RunSummary,
+    SearchResults,
     SourceType,
     UserCreate,
     UserLogin,
@@ -81,7 +87,9 @@ def _fail_stale_runs(conn: sqlite3.Connection) -> None:
         repo.set_run_status(conn, row["id"], "failed", ended=True)
 
 
-def create_app(settings: Settings | None = None, *, runner: Runner | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, runner: Runner | None = None, ask_llm: Any = None
+) -> FastAPI:
     settings = settings or Settings.from_env()
     if runner is None and settings.env != "test":
         runner = default_runner
@@ -110,6 +118,7 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
     )
     app.state.settings = settings
     app.state.runs = {}  # run id -> RunHandle
+    app.state.asking = set()  # run ids with a question being answered
 
     app.add_middleware(
         CORSMiddleware,
@@ -137,6 +146,22 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
         if not user:
             raise HTTPException(status_code=401, detail="Authentication required")
         return user
+
+    def require_quota(conn: sqlite3.Connection, user_id: str) -> None:
+        row = conn.execute("SELECT quota_usd FROM users WHERE id = ?", (user_id,)).fetchone()
+        quota = row["quota_usd"] if row else None
+        if quota is not None and admin_actions.user_spend(conn, user_id) >= quota:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Cost quota of ${quota:.2f} reached; ask an administrator to raise it",
+            )
+
+    def require_owner(run: Run, request: Request) -> None:
+        """Owned runs: owner or admin only (B-36)."""
+        if run.user_id is not None:
+            caller = get_current_user(request)
+            if caller is None or (caller.id != run.user_id and caller.role != "admin"):
+                raise HTTPException(status_code=403, detail="not your run")
 
     def require_run(conn: sqlite3.Connection, run_id: str) -> Run:
         run = repo.get_run(conn, run_id)
@@ -311,14 +336,7 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
 
         current_user = get_current_user(request)
         if current_user is not None:
-            quota = conn.execute(
-                "SELECT quota_usd FROM users WHERE id = ?", (current_user.id,)
-            ).fetchone()["quota_usd"]
-            if quota is not None and admin_actions.user_spend(conn, current_user.id) >= quota:
-                raise HTTPException(
-                    status_code=403,
-                    detail=f"Cost quota of ${quota:.2f} reached; ask an administrator to raise it",
-                )
+            require_quota(conn, current_user.id)
         run = Run(
             id=f"R{secrets.token_hex(4)}",
             user_id=current_user.id if current_user else None,
@@ -431,14 +449,66 @@ def create_app(settings: Settings | None = None, *, runner: Runner | None = None
             headers={"Content-Disposition": f'attachment; filename="sarvam-{run.id}-{name}"'},
         )
 
+    @api.get("/runs/{run_id}/search")
+    def search_run(
+        run_id: str,
+        request: Request,
+        q: str = Query(min_length=2, max_length=300),
+        limit: int = Query(default=30, ge=3, le=100),
+    ) -> SearchResults:
+        """Words in the statements, passages and papers of a run. No model call, no cost."""
+        conn = request.app.state.db
+        return ask.search(conn, require_run(conn, run_id), q, limit)
+
+    @api.get("/runs/{run_id}/questions")
+    def list_questions(run_id: str, request: Request) -> list[ResearchAnswer]:
+        conn = request.app.state.db
+        require_owner(require_run(conn, run_id), request)
+        return ask.list_answers(conn, run_id)
+
+    @api.post("/runs/{run_id}/questions", status_code=201)
+    async def ask_question(run_id: str, body: QuestionAsk, request: Request) -> ResearchAnswer:
+        """Answer from what this run stored, and nothing else. Two or three model calls."""
+        conn = request.app.state.db
+        run = require_run(conn, run_id)
+        require_owner(run, request)
+        question = " ".join(body.question.split())
+        if len(question) < 3:
+            raise HTTPException(status_code=422, detail="question must not be blank")
+        if run.mode is Mode.REPLAY:
+            raise HTTPException(
+                status_code=409,
+                detail="This is a recorded demo: its evidence can be searched, but questions need"
+                " live research",
+            )
+        if run.status not in TERMINAL_STATUSES:
+            raise HTTPException(status_code=409, detail="Wait until the research has finished")
+        caller = get_current_user(request)
+        for user_id in {run.user_id, caller.id if caller else None} - {None}:
+            require_quota(conn, user_id)
+        asking = request.app.state.asking
+        if run_id in asking:
+            raise HTTPException(status_code=409, detail="The previous question is being answered")
+        asking.add(run_id)
+        try:
+            return await ask.answer(conn, run, question, settings, llm=ask_llm)
+        except BudgetExceeded as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="The question was stopped: too slow or too costly",
+            ) from exc
+        except GatewayError as exc:
+            raise HTTPException(
+                status_code=503, detail=f"The question could not be answered: {exc.message}"
+            ) from exc
+        finally:
+            asking.discard(run_id)
+
     @api.post("/runs/{run_id}/stop", status_code=202)
     def stop_run(run_id: str, request: Request) -> RunSummary:
         conn = request.app.state.db
         run = require_run(conn, run_id)
-        if run.user_id is not None:  # owned runs: owner or admin only (B-36)
-            caller = get_current_user(request)
-            if caller is None or (caller.id != run.user_id and caller.role != "admin"):
-                raise HTTPException(status_code=403, detail="not your run")
+        require_owner(run, request)
         handle = request.app.state.runs.get(run_id)
         live = handle is not None and handle.task is not None and not handle.task.done()
         if not (run.status == "running" or (run.status == "queued" and live)):

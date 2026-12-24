@@ -410,6 +410,11 @@ export const GLOSSARY = {
       "label": "Run failed",
       "meaning": "The run ended with an error; the reason is shown.",
       "next_step": ""
+    },
+    "question.answered": {
+      "label": "Question asked",
+      "meaning": "A follow-up question was put to the finished research.",
+      "next_step": ""
     }
   }
 } as const satisfies Record<string, Record<string, GlossaryEntry>>;

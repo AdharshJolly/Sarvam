@@ -120,7 +120,7 @@ def build_usage(
     """Usage reconstructed from events (the live gateway meters are more exact while running).
 
     searches is approximated as started tasks x queries per task; llm_calls counts events that
-    carry token counts; cost sums reported cost_usd.
+    carry token counts; cost sums reported cost_usd. Questions asked later are not the run's.
     """
     t = thresholds or Thresholds()
     counts = {
@@ -134,8 +134,8 @@ def build_usage(
         " SUM(CASE WHEN tokens IS NOT NULL THEN 1 ELSE 0 END) AS llm,"
         " COALESCE(SUM(tokens), 0) AS tokens,"
         " SUM(CASE WHEN cost_usd IS NOT NULL THEN 1 ELSE 0 END) AS priced,"
-        " MIN(ts) AS t0, MAX(ts) AS t1 FROM events WHERE run_id=?",
-        (run_id,),
+        " MIN(ts) AS t0, MAX(ts) AS t1 FROM events WHERE run_id=? AND type != ?",
+        (run_id, EventType.QUESTION_ANSWERED.value),
     ).fetchone()
     elapsed = 0.0
     if agg["t0"] and agg["t1"]:

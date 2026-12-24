@@ -55,6 +55,9 @@
     "AdminUserUpdate": {
       "$ref": "#/$defs/AdminUserUpdate"
     },
+    "AnswerPoint": {
+      "$ref": "#/$defs/AnswerPoint"
+    },
     "AuthResponse": {
       "$ref": "#/$defs/AuthResponse"
     },
@@ -202,6 +205,9 @@
     "PlanTask": {
       "$ref": "#/$defs/PlanTask"
     },
+    "QuestionAnsweredPayload": {
+      "$ref": "#/$defs/QuestionAnsweredPayload"
+    },
     "ReadDepth": {
       "$ref": "#/$defs/ReadDepth"
     },
@@ -216,6 +222,9 @@
     },
     "ReportView": {
       "$ref": "#/$defs/ReportView"
+    },
+    "ResearchAnswer": {
+      "$ref": "#/$defs/ResearchAnswer"
     },
     "ResearchType": {
       "$ref": "#/$defs/ResearchType"
@@ -321,6 +330,9 @@
     },
     "TerminationReason": {
       "$ref": "#/$defs/TerminationReason"
+    },
+    "UnreadPaper": {
+      "$ref": "#/$defs/UnreadPaper"
     },
     "UserCreate": {
       "$ref": "#/$defs/UserCreate"
@@ -1083,6 +1095,63 @@
         }
       },
       "title": "AdminUserUpdate",
+      "type": "object"
+    },
+    "AnswerPoint": {
+      "additionalProperties": false,
+      "description": "One result in an answer, with the sentence it comes from.",
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "passage_id": {
+          "title": "Passage Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        }
+      },
+      "required": [
+        "text",
+        "quote",
+        "passage_id",
+        "source_id",
+        "label",
+        "url"
+      ],
+      "title": "AnswerPoint",
       "type": "object"
     },
     "AuthResponse": {
@@ -2062,7 +2131,8 @@
         "budget.warning",
         "review.updated",
         "run.completed",
-        "run.failed"
+        "run.failed",
+        "question.answered"
       ],
       "title": "EventType",
       "type": "string"
@@ -2839,6 +2909,48 @@
       "title": "PlanTask",
       "type": "object"
     },
+    "QuestionAnsweredPayload": {
+      "additionalProperties": false,
+      "description": "A follow-up question about a finished run: its answer, or why there is none.",
+      "properties": {
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResearchAnswer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FailureType"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "default": "",
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "question"
+      ],
+      "title": "QuestionAnsweredPayload",
+      "type": "object"
+    },
     "ReadDepth": {
       "enum": [
         "full_text",
@@ -2987,6 +3099,93 @@
         "markdown"
       ],
       "title": "ReportView",
+      "type": "object"
+    },
+    "ResearchAnswer": {
+      "additionalProperties": false,
+      "description": "An answer drawn only from what one run stored. `no` means its sources do not say.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "asked_at": {
+          "format": "date-time",
+          "title": "Asked At",
+          "type": "string"
+        },
+        "covered": {
+          "enum": [
+            "yes",
+            "partly",
+            "no"
+          ],
+          "title": "Covered",
+          "type": "string"
+        },
+        "short": {
+          "default": "",
+          "title": "Short",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/AnswerPoint"
+          },
+          "title": "Points",
+          "type": "array"
+        },
+        "missing": {
+          "default": "",
+          "title": "Missing",
+          "type": "string"
+        },
+        "removed": {
+          "default": 0,
+          "title": "Removed",
+          "type": "integer"
+        },
+        "unread": {
+          "items": {
+            "$ref": "#/$defs/UnreadPaper"
+          },
+          "title": "Unread",
+          "type": "array"
+        },
+        "passages_searched": {
+          "default": 0,
+          "title": "Passages Searched",
+          "type": "integer"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        }
+      },
+      "required": [
+        "id",
+        "run_id",
+        "question",
+        "asked_at",
+        "covered"
+      ],
+      "title": "ResearchAnswer",
       "type": "object"
     },
     "ResearchType": {
@@ -4324,6 +4523,35 @@
       ],
       "title": "TerminationReason",
       "type": "string"
+    },
+    "UnreadPaper": {
+      "additionalProperties": false,
+      "properties": {
+        "paper_id": {
+          "title": "Paper Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "paper_id",
+        "label",
+        "title",
+        "url"
+      ],
+      "title": "UnreadPaper",
+      "type": "object"
     },
     "UserCreate": {
       "additionalProperties": false,

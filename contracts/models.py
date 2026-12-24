@@ -710,6 +710,74 @@ class ReportView(Contract):
     citations: list[CitationRef] = Field(default_factory=list)
 
 
+# ---------------------------------------------------------------- questions about finished research
+
+
+class QuestionAsk(Contract):
+    """POST /api/runs/{id}/questions (CL-44)."""
+
+    question: str = Field(min_length=3, max_length=1000)
+
+
+class AnswerPoint(Contract):
+    """One result in an answer, with the sentence it comes from."""
+
+    text: str
+    quote: str
+    passage_id: str
+    source_id: str
+    label: str  # the study ("Smith et al. 2020") or the site
+    title: str = ""
+    url: str
+    section: str | None = None
+
+
+class UnreadPaper(Contract):
+    paper_id: str
+    label: str
+    title: str
+    url: str
+
+
+class ResearchAnswer(Contract):
+    """An answer drawn only from what one run stored. `no` means its sources do not say."""
+
+    id: str
+    run_id: str
+    question: str
+    asked_at: datetime
+    covered: Literal["yes", "partly", "no"]
+    short: str = ""
+    points: list[AnswerPoint] = Field(default_factory=list)
+    missing: str = ""
+    removed: int = 0  # points taken out because their passage did not back them
+    unread: list[UnreadPaper] = Field(default_factory=list)  # found by the run, never read
+    passages_searched: int = 0
+    cost_usd: float | None = None
+
+
+class SearchHit(Contract):
+    kind: Literal["statement", "passage", "paper"]
+    text: str
+    label: str
+    title: str = ""
+    url: str = ""
+    section: str | None = None
+    claim_id: str | None = None
+    passage_id: str | None = None
+    source_id: str | None = None
+    note: str = ""  # a warning or state the reader needs: retracted, not read
+
+
+class SearchResults(Contract):
+    """GET /api/runs/{id}/search (CL-44): word search over what the run stored; no model call."""
+
+    query: str
+    terms: list[str] = Field(default_factory=list)  # word beginnings to mark in the text
+    total: int = 0
+    hits: list[SearchHit] = Field(default_factory=list)
+
+
 # ---------------------------------------------------------------- auth contracts
 
 

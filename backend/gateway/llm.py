@@ -34,6 +34,7 @@ class LLMRole(StrEnum):
     EXPLAINER = "explainer"
     SCREENER = "screener"  # academic runs: does a found paper fit the question (CL-41)
     READER = "reader"  # academic runs: study card and claims of one paper (CL-41)
+    ANSWERER = "answerer"  # a question about finished research, from its passages only (CL-44)
 
 
 class LLMTier(StrEnum):
@@ -158,6 +159,7 @@ ROLE_SETTINGS: dict[LLMRole, RoleSettings] = {
     LLMRole.EXPLAINER: RoleSettings(LLMTier.FAST, 0.0, 2000),
     LLMRole.SCREENER: RoleSettings(LLMTier.FAST, 0.0, 4000),
     LLMRole.READER: RoleSettings(LLMTier.FAST, 0.0, 8000),
+    LLMRole.ANSWERER: RoleSettings(LLMTier.STRONG, 0.0, 6000),
 }
 
 PROMPTS_DIR = Path(__file__).resolve().parents[1] / "prompts"

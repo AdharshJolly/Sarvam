@@ -204,6 +204,22 @@ class PaperReading(Contract):
     claims: list[PaperClaimDraft] = Field(default_factory=list)
 
 
+class AskPointDraft(Contract):
+    text: str
+    passage_id: str
+    quote: str
+
+
+class AskDraft(Contract):
+    """Answerer output (CL-44): an answer to a question about finished research."""
+
+    covered: Literal["yes", "partly", "no"]
+    short: str = ""
+    points: list[AskPointDraft] = Field(default_factory=list)
+    missing: str = ""
+    search_words: list[str] = Field(default_factory=list)
+
+
 class PaperStanceOut(Contract):
     claim_id: str
     stance: Stance | None = None

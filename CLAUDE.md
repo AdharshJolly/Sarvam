@@ -18,7 +18,7 @@
 5. New infrastructure (Docker, a job queue, hosted storage) is allowed when a task needs it; note it in the task report.
 6. Contracts are canonical: Pydantic models in `contracts/`. Never change `contracts/` or `backend/store/schema.sql` without a change-log row in `docs/decisions/README.md`  and a regenerated `contracts/generated/`.
 7. Deterministic logic stays deterministic (quote guard, origins, numeric conflicts, coverage, stop policy are code with unit tests).
-8. LLMs are used only where the architecture requires them: planner, extractor, verifier, challenger, writer, conflict explainer, and for academic runs screener and paper reader.
+8. LLMs are used only where the architecture requires them: planner, extractor, verifier, challenger, writer, conflict explainer, for academic runs screener and paper reader, and for questions about finished research answerer.
 9. Every claim must have a stored passage and a verbatim quote that exists in it (quote guard, FR-09). Citations come from stored IDs, never model-typed URLs.
 10. The controller owns budgets, rounds, retries, wrap-up and stop decisions. Stop state is a pure function of stored coverage, conflicts and challenge outcomes.
 

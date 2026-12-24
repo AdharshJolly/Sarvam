@@ -27,6 +27,7 @@ from contracts.models import (
     Origin,
     Phase,
     Plan,
+    ResearchAnswer,
     Review,
     Source,
     StopDecision,
@@ -61,6 +62,7 @@ class EventType(StrEnum):
     REVIEW_UPDATED = "review.updated"  # CL-41: papers found, screened or read; searches made
     RUN_COMPLETED = "run.completed"
     RUN_FAILED = "run.failed"
+    QUESTION_ANSWERED = "question.answered"  # CL-44: after the run, not part of its usage
 
 
 class Event(Contract):
@@ -209,6 +211,15 @@ class RunFailedPayload(Contract):
     message: str
 
 
+class QuestionAnsweredPayload(Contract):
+    """A follow-up question about a finished run: its answer, or why there is none."""
+
+    question: str
+    answer: ResearchAnswer | None = None
+    failure: FailureType | None = None
+    message: str = ""
+
+
 EVENT_PAYLOADS: dict[EventType, type[Contract]] = {
     EventType.RUN_STARTED: RunStartedPayload,
     EventType.PHASE_ENTERED: PhaseEnteredPayload,
@@ -234,4 +245,5 @@ EVENT_PAYLOADS: dict[EventType, type[Contract]] = {
     EventType.REVIEW_UPDATED: ReviewUpdatedPayload,
     EventType.RUN_COMPLETED: RunCompletedPayload,
     EventType.RUN_FAILED: RunFailedPayload,
+    EventType.QUESTION_ANSWERED: QuestionAnsweredPayload,
 }

@@ -369,6 +369,8 @@ function applyEvent(v: RunView, e: Event): { view: RunView; note: Summarised } {
         note: { kind: "source", text: p.note || "Papers updated" },
       };
     }
+    case "question.answered":
+      return { view: v, note: { kind: "other", text: "A follow-up question was asked" } };
     default:
       return assertNever(t);
   }

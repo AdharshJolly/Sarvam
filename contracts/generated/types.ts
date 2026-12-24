@@ -101,6 +101,14 @@ export type CostUsd5 = number
 export type Role1 = (("user" | "admin") | null)
 export type Disabled1 = (boolean | null)
 export type QuotaUsd1 = (number | null)
+export type Text = string
+export type Quote = string
+export type PassageId = string
+export type SourceId = string
+export type Label = string
+export type Title = string
+export type Url = string
+export type Section = (string | null)
 export type Token = string
 export type Id4 = string
 export type Email1 = string
@@ -119,8 +127,8 @@ export type Limit1 = string
 export type Used = number
 export type Max = number
 export type Value = string
-export type Quote = string
-export type PassageId = string
+export type Quote1 = string
+export type PassageId1 = string
 export type Id5 = string
 export type RunId1 = string
 export type Round1 = number
@@ -137,21 +145,21 @@ export type FollowupTaskIds = string[]
 export type ChallengeOutcome = ("strengthened" | "weakened" | "unresolved")
 export type ChallengeId = string
 export type ClaimId = string
-export type PassageId1 = string
-export type SourceId = string
-export type Url = string
+export type PassageId2 = string
+export type SourceId1 = string
+export type Url1 = string
 export type Id6 = string
 export type RunId2 = string
 export type SlotId = string
 export type Round2 = number
-export type Text = string
+export type Text1 = string
 export type Entity = (string | null)
 export type Attribute = (string | null)
 export type ValueNum = (number | null)
 export type Unit = (string | null)
 export type Period = (string | null)
-export type Quote1 = string
-export type PassageId2 = string
+export type Quote2 = string
+export type PassageId3 = string
 export type QuoteVerified = boolean
 export type ClaimStatus = ("pending" | "supported" | "partial" | "contested" | "rejected")
 export type Secondhand = boolean
@@ -163,17 +171,17 @@ export type Secondhand = boolean
  */
 export type Stance = ("for" | "against" | "no_effect" | "mixed")
 export type Id7 = string
-export type SourceId1 = string
+export type SourceId2 = string
 export type Idx = number
-export type Text1 = string
+export type Text2 = string
 export type CharStart = number
 export type CharEnd = number
-export type Section = (string | null)
+export type Section1 = (string | null)
 export type QuoteStart = (number | null)
 export type QuoteEnd = (number | null)
 export type Id8 = string
 export type RunId3 = string
-export type Url1 = string
+export type Url2 = string
 export type CanonicalUrl = string
 export type Domain = string
 export type Publisher = (string | null)
@@ -191,7 +199,7 @@ export type OriginId = (string | null)
 export type TaskId = (string | null)
 export type Id9 = string
 export type RunId4 = string
-export type Label = string
+export type Label1 = string
 export type OriginMethod = ("domain" | "near_duplicate" | "shared_number" | "attribution" | "none")
 export type MemberSourceIds = string[]
 /**
@@ -203,8 +211,8 @@ export type VerdictRationale = string
 export type Independence = ("established" | "unestablished")
 export type Id10 = string
 export type RunId5 = string
-export type SourceId2 = (string | null)
-export type Title = string
+export type SourceId3 = (string | null)
+export type Title1 = string
 export type Authors = string[]
 export type Year = (number | null)
 export type Venue = (string | null)
@@ -216,7 +224,7 @@ export type ArxivId = (string | null)
 export type Pmid = (string | null)
 export type Pmcid = (string | null)
 export type OpenalexId = (string | null)
-export type Url2 = string
+export type Url3 = string
 export type WorkType = string
 export type PaperVersion = ("published" | "preprint" | "other")
 export type CitedBy = (number | null)
@@ -239,8 +247,8 @@ export type ReadDepth = ("full_text" | "abstract_only" | "not_read")
 export type TextFrom = (string | null)
 export type SampleSize = (number | null)
 export type SlotId1 = string
-export type PassageId3 = (string | null)
-export type Quote2 = string
+export type PassageId4 = (string | null)
+export type Quote3 = string
 export type Failure = "CLAIM_REJECTED"
 export type Reason = string
 /**
@@ -303,13 +311,13 @@ export type Round6 = number
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "EventType".
  */
-export type EventType = ("run.started" | "phase.entered" | "plan.created" | "task.started" | "source.found" | "source.fetched" | "source.failed" | "passages.created" | "claim.created" | "claim.rejected" | "claim.verified" | "origin.updated" | "conflict.detected" | "coverage.updated" | "round.started" | "challenge.created" | "challenge.outcome" | "stop.decided" | "report.draft" | "report.verified" | "budget.warning" | "review.updated" | "run.completed" | "run.failed")
+export type EventType = ("run.started" | "phase.entered" | "plan.created" | "task.started" | "source.found" | "source.fetched" | "source.failed" | "passages.created" | "claim.created" | "claim.rejected" | "claim.verified" | "origin.updated" | "conflict.detected" | "coverage.updated" | "round.started" | "challenge.created" | "challenge.outcome" | "stop.decided" | "report.draft" | "report.verified" | "budget.warning" | "review.updated" | "run.completed" | "run.failed" | "question.answered")
 export type StepMs = (number | null)
 export type Tokens6 = (number | null)
 export type CostUsd7 = (number | null)
 export type Id15 = string
 export type ClaimId2 = string
-export type PassageId4 = string
+export type PassageId5 = string
 export type VerdictRationale1 = string
 export type Id16 = string
 export type RunId10 = string
@@ -354,7 +362,7 @@ export type OriginMethod1 = ("domain" | "near_duplicate" | "shared_number" | "at
  * via the `definition` "PaperVersion".
  */
 export type PaperVersion1 = ("published" | "preprint" | "other")
-export type SourceId3 = string
+export type SourceId4 = string
 export type Count = number
 /**
  * Lifecycle phase announced by the phase.entered event (FR-22).
@@ -380,20 +388,38 @@ export type Query = string
 export type Tasks = PlanTask[]
 export type Slots = PlanSlot[]
 export type Dimensions = PlanDimension[]
+export type Question1 = string
+export type Id20 = string
+export type RunId11 = string
+export type Question2 = string
+export type AskedAt = string
+export type Covered = ("yes" | "partly" | "no")
+export type Short = string
+export type Points = AnswerPoint[]
+export type Missing = string
+export type Removed = number
+export type PaperId = string
+export type Label2 = string
+export type Title2 = string
+export type Url4 = string
+export type Unread = UnreadPaper[]
+export type PassagesSearched = number
+export type CostUsd8 = (number | null)
+export type Message = string
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "ReadDepth".
  */
 export type ReadDepth1 = ("full_text" | "abstract_only" | "not_read")
-export type Id20 = string
-export type RunId11 = string
+export type Id21 = string
+export type RunId12 = string
 export type Version = number
 export type Markdown = string
 export type DroppedSentences = string[]
 export type Version1 = number
 export type Version2 = number
 export type DroppedCount = number
-export type RunId12 = string
+export type RunId13 = string
 export type Version3 = number
 export type Markdown1 = string
 export type DroppedSentences1 = string[]
@@ -417,8 +443,8 @@ export type Fields = string[]
 export type YearFrom = (number | null)
 export type YearTo = (number | null)
 export type Papers = Paper[]
-export type Id21 = number
-export type RunId13 = string
+export type Id22 = number
+export type RunId14 = string
 export type Round7 = number
 export type Provider = string
 export type Kind = string
@@ -443,9 +469,9 @@ export type Rollups1 = DimensionRollup[]
 export type Round9 = number
 export type Reason4 = string
 export type TaskIds = string[]
-export type Id22 = string
+export type Id23 = string
 export type UserId1 = (string | null)
-export type Question1 = string
+export type Question3 = string
 /**
  * What a run researches (CL-41): a market decision on the web, or the scholarly literature.
  */
@@ -456,7 +482,7 @@ export type Constraints = (string | null)
 export type RunStatus1 = ("queued" | "running" | "completed" | "failed")
 export type StartedAt1 = string
 export type EndedAt1 = (string | null)
-export type Question2 = string
+export type Question4 = string
 /**
  * What a run researches (CL-41): a market decision on the web, or the scholarly literature.
  */
@@ -466,10 +492,10 @@ export type Budget1 = ({
 [k: string]: number
 } | null)
 export type PinnedUrls = string[]
-export type Message = string
-export type Question3 = string
-export type Id23 = string
-export type RunId14 = string
+export type Message1 = string
+export type Question5 = string
+export type Id24 = string
+export type RunId15 = string
 export type SlotId5 = string
 export type QueryText = string
 export type AltQuery = (string | null)
@@ -496,9 +522,9 @@ export type LastEventId = number
  * via the `definition` "Screening".
  */
 export type Screening1 = ("found" | "included" | "relevant" | "excluded")
-export type SourceId4 = string
-export type Reason5 = string
 export type SourceId5 = string
+export type Reason5 = string
+export type SourceId6 = string
 export type Chars = number
 export type ContentHash1 = string
 /**
@@ -535,7 +561,7 @@ export type DisplayName2 = string
 export type Email3 = string
 export type Password1 = string
 export type RunCount1 = number
-export type CostUsd8 = number
+export type CostUsd9 = number
 export type QuotaUsd2 = (number | null)
 export type RemainingUsd = (number | null)
 
@@ -560,6 +586,7 @@ AdminSettings?: AdminSettings
 AdminSettingsUpdate?: AdminSettingsUpdate
 AdminUserRow?: AdminUserRow
 AdminUserUpdate?: AdminUserUpdate
+AnswerPoint?: AnswerPoint
 AuthResponse?: AuthResponse
 Budget?: Budget
 BudgetUsage?: BudgetUsage
@@ -609,11 +636,13 @@ PlanCreatedPayload?: PlanCreatedPayload
 PlanDimension?: PlanDimension
 PlanSlot?: PlanSlot
 PlanTask?: PlanTask
+QuestionAnsweredPayload?: QuestionAnsweredPayload
 ReadDepth?: ReadDepth1
 Report?: Report
 ReportDraftPayload?: ReportDraftPayload
 ReportVerifiedPayload?: ReportVerifiedPayload
 ReportView?: ReportView
+ResearchAnswer?: ResearchAnswer
 ResearchType?: ResearchType
 Retraction?: Retraction1
 Review?: Review
@@ -649,6 +678,7 @@ Task?: Task
 TaskKind?: TaskKind1
 TaskStartedPayload?: TaskStartedPayload
 TerminationReason?: TerminationReason
+UnreadPaper?: UnreadPaper
 UserCreate?: UserCreate
 UserLogin?: UserLogin
 UserPublic?: UserPublic
@@ -892,6 +922,22 @@ disabled?: Disabled1
 quota_usd?: QuotaUsd1
 }
 /**
+ * One result in an answer, with the sentence it comes from.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "AnswerPoint".
+ */
+export interface AnswerPoint {
+text: Text
+quote: Quote
+passage_id: PassageId
+source_id: SourceId
+label: Label
+title?: Title
+url: Url
+section?: Section
+}
+/**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "AuthResponse".
  */
@@ -941,8 +987,8 @@ max: Max
  */
 export interface CardField {
 value: Value
-quote: Quote
-passage_id: PassageId
+quote: Quote1
+passage_id: PassageId1
 }
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
@@ -981,9 +1027,9 @@ outcome: ChallengeOutcome
  */
 export interface CitationRef {
 claim_id: ClaimId
-passage_id: PassageId1
-source_id: SourceId
-url: Url
+passage_id: PassageId2
+source_id: SourceId1
+url: Url1
 }
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
@@ -994,14 +1040,14 @@ id: Id6
 run_id: RunId2
 slot_id: SlotId
 round?: Round2
-text: Text
+text: Text1
 entity?: Entity
 attribute?: Attribute
 value_num?: ValueNum
 unit?: Unit
 period?: Period
-quote: Quote1
-passage_id: PassageId2
+quote: Quote2
+passage_id: PassageId3
 quote_verified?: QuoteVerified
 status?: ClaimStatus
 secondhand?: Secondhand
@@ -1040,12 +1086,12 @@ paper?: (Paper | null)
  */
 export interface Passage {
 id: Id7
-source_id: SourceId1
+source_id: SourceId2
 idx: Idx
-text: Text1
+text: Text2
 char_start: CharStart
 char_end: CharEnd
-section?: Section
+section?: Section1
 }
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
@@ -1054,7 +1100,7 @@ section?: Section
 export interface Source {
 id: Id8
 run_id: RunId3
-url: Url1
+url: Url2
 canonical_url: CanonicalUrl
 domain: Domain
 publisher?: Publisher
@@ -1075,7 +1121,7 @@ task_id?: TaskId
 export interface Origin {
 id: Id9
 run_id: RunId4
-label: Label
+label: Label1
 method?: OriginMethod
 member_source_ids?: MemberSourceIds
 }
@@ -1088,8 +1134,8 @@ member_source_ids?: MemberSourceIds
 export interface Paper {
 id: Id10
 run_id: RunId5
-source_id?: SourceId2
-title: Title
+source_id?: SourceId3
+title: Title1
 authors?: Authors
 year?: Year
 venue?: Venue
@@ -1101,7 +1147,7 @@ arxiv_id?: ArxivId
 pmid?: Pmid
 pmcid?: Pmcid
 openalex_id?: OpenalexId
-url: Url2
+url: Url3
 work_type?: WorkType
 version?: PaperVersion
 cited_by?: CitedBy
@@ -1144,8 +1190,8 @@ sample_size?: SampleSize
  */
 export interface ClaimRejectedPayload {
 slot_id: SlotId1
-passage_id?: PassageId3
-quote: Quote2
+passage_id?: PassageId4
+quote: Quote3
 failure?: Failure
 reason: Reason
 }
@@ -1262,7 +1308,7 @@ export interface Payload {
 export interface EvidenceLink {
 id: Id15
 claim_id: ClaimId2
-passage_id: PassageId4
+passage_id: PassageId5
 verdict: Verdict
 verdict_rationale?: VerdictRationale1
 }
@@ -1311,7 +1357,7 @@ origin: Origin
  * via the `definition` "PassagesCreatedPayload".
  */
 export interface PassagesCreatedPayload {
-source_id: SourceId3
+source_id: SourceId4
 count: Count
 }
 /**
@@ -1373,12 +1419,54 @@ export interface PlanCreatedPayload {
 plan: Plan
 }
 /**
+ * A follow-up question about a finished run: its answer, or why there is none.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "QuestionAnsweredPayload".
+ */
+export interface QuestionAnsweredPayload {
+question: Question1
+answer?: (ResearchAnswer | null)
+failure?: (FailureType | null)
+message?: Message
+}
+/**
+ * An answer drawn only from what one run stored. `no` means its sources do not say.
+ * 
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "ResearchAnswer".
+ */
+export interface ResearchAnswer {
+id: Id20
+run_id: RunId11
+question: Question2
+asked_at: AskedAt
+covered: Covered
+short?: Short
+points?: Points
+missing?: Missing
+removed?: Removed
+unread?: Unread
+passages_searched?: PassagesSearched
+cost_usd?: CostUsd8
+}
+/**
+ * This interface was referenced by `SarvamContracts`'s JSON-Schema
+ * via the `definition` "UnreadPaper".
+ */
+export interface UnreadPaper {
+paper_id: PaperId
+label: Label2
+title: Title2
+url: Url4
+}
+/**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "Report".
  */
 export interface Report {
-id: Id20
-run_id: RunId11
+id: Id21
+run_id: RunId12
 version: Version
 markdown: Markdown
 certainty_state?: (FinalState | null)
@@ -1407,7 +1495,7 @@ certainty_state?: (FinalState | null)
  * via the `definition` "ReportView".
  */
 export interface ReportView {
-run_id: RunId12
+run_id: RunId13
 version: Version3
 markdown: Markdown1
 certainty_state?: (FinalState | null)
@@ -1452,8 +1540,8 @@ export interface Propositions {
  * via the `definition` "SearchRecord".
  */
 export interface SearchRecord {
-id: Id21
-run_id: RunId13
+id: Id22
+run_id: RunId14
 round: Round7
 provider: Provider
 kind: Kind
@@ -1516,9 +1604,9 @@ task_ids: TaskIds
  * via the `definition` "Run".
  */
 export interface Run {
-id: Id22
+id: Id23
 user_id?: UserId1
-question: Question1
+question: Question3
 research_type?: ResearchType1
 scope?: Scope
 mode: Mode
@@ -1555,7 +1643,7 @@ termination_reason?: (TerminationReason | null)
  * via the `definition` "RunCreate".
  */
 export interface RunCreate {
-question: Question2
+question: Question4
 research_type?: ResearchType2
 scope?: Scope
 mode?: Mode1
@@ -1568,14 +1656,14 @@ pinned_urls?: PinnedUrls
  */
 export interface RunFailedPayload {
 failure: FailureType
-message: Message
+message: Message1
 }
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
  * via the `definition` "RunStartedPayload".
  */
 export interface RunStartedPayload {
-question: Question3
+question: Question5
 mode: Mode
 budget: Budget
 }
@@ -1607,8 +1695,8 @@ review?: (Review | null)
  * via the `definition` "Task".
  */
 export interface Task {
-id: Id23
-run_id: RunId14
+id: Id24
+run_id: RunId15
 slot_id: SlotId5
 query_text: QueryText
 alt_query?: AltQuery
@@ -1647,7 +1735,7 @@ stop?: (StopDecision | null)
  * via the `definition` "SourceFailedPayload".
  */
 export interface SourceFailedPayload {
-source_id: SourceId4
+source_id: SourceId5
 failure: FailureType
 reason: Reason5
 }
@@ -1656,7 +1744,7 @@ reason: Reason5
  * via the `definition` "SourceFetchedPayload".
  */
 export interface SourceFetchedPayload {
-source_id: SourceId5
+source_id: SourceId6
 chars: Chars
 content_hash: ContentHash1
 }
@@ -1710,7 +1798,7 @@ password: Password1
  */
 export interface UserUsage {
 run_count: RunCount1
-cost_usd: CostUsd8
+cost_usd: CostUsd9
 quota_usd?: QuotaUsd2
 remaining_usd?: RemainingUsd
 }
