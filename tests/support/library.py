@@ -435,11 +435,11 @@ def challenger(messages) -> str:
 
 def writer(messages) -> str:
     """Cites everything, and adds what must be thrown out: an uncited and an invented sentence."""
-    head = _head(messages)
+    head, blocks = _head(messages), _blocks(messages)
     sections = []
     for d in head["dimensions"]:
         mine = [c for c in head["claims"] if c["dimension_id"] == d["id"]]
-        findings = [{"text": c["text"], "claim_ids": [c["id"]]} for c in mine]
+        findings = [{"text": blocks[c["id"]], "claim_ids": [c["id"]]} for c in mine]
         if findings:
             findings.append({"text": "Everybody agrees.", "claim_ids": []})
             findings.append({"text": "Sleep rose by 777 minutes.", "claim_ids": [mine[0]["id"]]})

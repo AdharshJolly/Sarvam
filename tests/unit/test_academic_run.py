@@ -279,6 +279,19 @@ def test_a_writer_that_fails_leaves_the_verified_results(tmp_path):
     assert "34 minutes longer" in done.report and "Narrative writer unavailable" in done.report
 
 
+def test_the_writer_gets_the_words_of_papers_only_as_marked_data(tmp_path):
+    seen = []
+
+    def writer(messages):
+        seen.append(messages[1]["content"])
+        return library.writer(messages)
+
+    run_with(tmp_path, library_deps(script={"paper_writer.v1": writer}))
+    head, _, blocks = seen[0].partition("\n\n<source")
+    for words in ("34 minutes longer", "Alvarez et al. 2016", "Sleep was reported by the pupils"):
+        assert words in blocks and words not in head
+
+
 def test_a_screener_that_fails_does_not_stop_the_run(tmp_path):
     done = run_with(tmp_path, library_deps(script={"paper_screener.v1": "not json"}))
     assert done.end["run"]["status"] == "completed"

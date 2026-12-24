@@ -188,7 +188,15 @@ async def draft_review(
         return ReportDraft(decision_summary=NO_CLAIMS_SUMMARY), [], None, None
     protocol = review.protocol
     ways = ("studies_for", "studies_against", "studies_no_effect", "studies_mixed")
-    seen_papers = list({p.id: p for p in paper.values()}.values())
+    chosen = _best_first(claims, paper)
+    cited = list({paper[c.id].id: paper[c.id] for c in chosen}.values())
+    limited = {p.id for p in [p for p in cited if p.card and p.card.limitations][:MAX_LIMITATIONS]}
+
+    def about(p: Paper) -> str:
+        """Names and words that come from the paper or its index record."""
+        said = f"\nLimits its authors state: {p.card.limitations.quote}" if p.id in limited else ""
+        return f"Study: {labels[p.id]}{said}"
+
     payload = {
         "question": run.question,
         "review_question": protocol.review_question if protocol else run.question,
@@ -211,8 +219,7 @@ async def draft_review(
                 "id": c.id,
                 "slot_id": c.slot_id,
                 "dimension_id": slots[c.slot_id].dimension_id if c.slot_id in slots else "",
-                "text": c.text,
-                "study": labels[paper[c.id].id],
+                "paper_id": paper[c.id].id,
                 "design": design_label(paper[c.id].design),
                 "participants": paper[c.id].card.sample_size if paper[c.id].card else None,
                 "read": "full text"
@@ -221,16 +228,15 @@ async def draft_review(
                 "peer_reviewed": paper[c.id].version is PaperVersion.PUBLISHED,
                 "stance": c.stance.value if c.stance else None,
             }
-            for c in _best_first(claims, paper)
+            for c in chosen
         ],
-        "limitations": [
-            {"study": labels[p.id], "text": p.card.limitations.value}
-            for p in seen_papers
-            if p.card and p.card.limitations
-        ][:MAX_LIMITATIONS],
         "challenges": [
             {"attack": c.attack, "outcome": c.outcome.value if c.outcome else "not completed"}
             for c in repo.list_challenges(conn, run.id)
+        ],
+        "untrusted": [
+            *({"id": c.id, "text": c.text} for c in chosen),
+            *({"id": p.id, "text": about(p)} for p in cited),
         ],
     }  # fmt: skip
     try:
