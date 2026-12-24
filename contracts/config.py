@@ -75,7 +75,7 @@ class Thresholds(BaseModel):
     # Academic research (CL-41); market runs never read these.
     paper_char_cap: int = 200_000  # a paper's limitations sit at its end
     papers_per_search: int = 25  # records asked of an index per query
-    papers_per_task: int = 3  # papers read per search task
+    papers_per_task: int = 6  # papers read per search task, within READ_LIMIT and the budget
     paper_routes: int = 4  # addresses tried for one paper's full text
     paper_lookups: int = 160  # record lookups (retraction checks, references) per run
     screen_batch_size: int = 15

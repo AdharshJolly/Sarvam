@@ -83,6 +83,11 @@ _REVIEW = re.compile(
     re.I,
 )
 _RANDOMISED = re.compile(r"\brandomi[sz](ed|ation|ly)\b|\brandom(ly)?\s+(assign|allocat)", re.I)
+_NATURAL = re.compile(
+    r"natural experiment|quasi-?\s?(natural|experiment)|difference-?\s?in-?\s?differences?"
+    r"|interrupted time[- ]series|regression discontinuity",
+    re.I,
+)
 _WAS_RANDOMISED = re.compile(
     r"\b(in|:) an? ((cluster|parallel|crossover)[- ])?randomi[sz]ed (controlled |clinical )?trial\b"
     r"|\bwere (then )?randomi[sz]ed\b|\bwe randomi[sz]ed\b",
@@ -113,8 +118,8 @@ def routes_for(sp: StoredPaper, limit: int) -> list[tuple[str, str]]:
     p = sp.paper
     out: list[tuple[str, str]] = []
     if p.pmcid:
-        out.append((full_text_xml(p.pmcid), "Europe PMC full text"))
         out.append((archive_xml(p.pmcid), "PubMed Central full text"))
+        out.append((full_text_xml(p.pmcid), "Europe PMC full text"))
     if p.arxiv_id:
         out.append((f"https://arxiv.org/pdf/{p.arxiv_id}", "arXiv PDF"))
 
@@ -351,6 +356,8 @@ def checked_design(design: StudyDesign, screened: StudyDesign, text: str) -> Stu
         return StudyDesign.EXPERIMENT
     if design is StudyDesign.EXPERIMENT and _WAS_RANDOMISED.search(text):
         return StudyDesign.RANDOMISED_TRIAL
+    if design is StudyDesign.EXPERIMENT and _NATURAL.search(text):
+        return StudyDesign.COHORT  # the researchers watched a change; they did not make it
     return design
 
 
@@ -366,11 +373,26 @@ def sample_size(field: CardField | None) -> int | None:
     return None
 
 
+def at_its_passage(passage_id: str, quote: str, passages: dict[str, Passage], fuzzy: float) -> str:
+    """Readers copy a sentence word for word and then name the wrong passage of the same paper.
+    The passage that holds the sentence is the right one; without one the answer is unchanged."""
+    named = passages.get(passage_id)
+    if len(quote.split()) < 5 or (named and quote_in_passage(quote, named.text, fuzzy).ok):
+        return passage_id
+    words = " ".join(quote.split())
+    return next((p.id for p in passages.values() if words in " ".join(p.text.split())), passage_id)
+
+
 def checked_card(draft: StudyCardDraft, passages: dict[str, Passage], fuzzy: float) -> StudyCard:
     """Only the fields whose quote is in the passage, and whose value adds no number to it."""
 
     def field(d: CardFieldDraft | None) -> CardField | None:
-        if d is None or not d.value.strip() or d.passage_id not in passages:
+        if d is None or not d.value.strip():
+            return None
+        d = d.model_copy(
+            update={"passage_id": at_its_passage(d.passage_id, d.quote, passages, fuzzy)}
+        )
+        if d.passage_id not in passages:
             return None
         if not quote_in_passage(d.quote, passages[d.passage_id].text, fuzzy).ok:
             return None
@@ -543,7 +565,9 @@ async def run_read(
                     update={"attribute": None, "value": None, "entity": None, "unit": None,
                             "period": None}
                 )  # fmt: skip
-            passage = allowed.get(draft.passage_id)
+            where = at_its_passage(draft.passage_id, draft.quote, allowed, t.quote_fuzzy_ratio)
+            draft = draft.model_copy(update={"passage_id": where})
+            passage = allowed.get(where)
             if slot is None:
                 why = "slot_not_in_batch"
             elif (why := validate_draft(draft, slot, allowed, t.quote_fuzzy_ratio)) is None:

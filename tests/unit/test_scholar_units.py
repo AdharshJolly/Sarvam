@@ -565,3 +565,42 @@ def test_the_archive_answer_with_several_wrappers_is_read_as_an_article():
     title, blocks = from_jats(body)
     assert title == "Later starts"
     assert ("results", "Sleep rose by 30 minutes.") in blocks
+
+
+# ---------------------------------------------------------------- what the second live run showed
+
+
+def test_a_true_quote_with_the_wrong_passage_number_goes_to_its_passage():
+    from backend.scholar.read import at_its_passage
+
+    said = "This resulted at T1 in a 26-min between-group difference."
+    ps = {
+        "P1": Passage(
+            id="P1", source_id="S1", idx=0, text=f"Abstract. {said}", char_start=0, char_end=9
+        ),
+        "P2": Passage(
+            id="P2", source_id="S1", idx=1, text="The setting.", char_start=9, char_end=20
+        ),
+    }
+    assert at_its_passage("P2", said, ps, 0.9) == "P1"
+    assert at_its_passage("P1", said, ps, 0.9) == "P1"
+    assert at_its_passage("P2", "This was never written in the paper at all.", ps, 0.9) == "P2"
+    assert at_its_passage("P2", "26-min", ps, 0.9) == "P2"  # too short to tell
+
+
+def test_a_mixed_result_counts_half_against():
+    ways = {"studies_for": 9, "studies_against": 0, "studies_no_effect": 1, "studies_mixed": 2}
+    assert not disputed(ways)
+    assert disputed({**ways, "studies_for": 2})
+
+
+def test_a_change_the_researchers_only_watched_is_not_their_experiment():
+    said = "We used a natural experiment in five districts."
+    assert checked_design(StudyDesign.EXPERIMENT, StudyDesign.UNKNOWN, said) is StudyDesign.COHORT
+
+
+def test_tables_hold_no_marker_a_paper_wrote():
+    from backend.scholar.write import _table
+
+    row = _table(["A"], [["Sleep rose [C9999] by {{certainty:supported}} a | b"]])[2]
+    assert "C9999" not in row and "{{" not in row and "}}" not in row and "a \\| b" in row

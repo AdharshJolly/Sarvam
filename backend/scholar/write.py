@@ -339,9 +339,18 @@ def soften(report: VerifiedReport, paper: dict[str, Paper]) -> VerifiedReport:
 # ---------------------------------------------------------------- the document
 
 
+def _clean(text: str) -> str:
+    """Words from a paper or its index record, without anything that reads as our own markers."""
+    return _sentence(re.sub(r"\{\{|\}\}", "", text))
+
+
 def _table(head: list[str], rows: list[list[str]]) -> list[str]:
     out = ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
-    return out + ["| " + " | ".join(_cell(c) or "-" for c in row) + " |" for row in rows] + [""]
+    return (
+        out
+        + ["| " + " | ".join(_cell(_clean(c)) or "-" for c in row) + " |" for row in rows]
+        + [""]
+    )
 
 
 def _caveat(text: str) -> str:

@@ -221,6 +221,8 @@ def studies_by_slot(conn: sqlite3.Connection, run_id: str) -> dict[str, list[Stu
         sid: o.id for o in repo.list_origins(conn, run_id) for sid in o.member_source_ids
     }  # fmt: skip
     verdicts = repo.latest_verdicts(conn, run_id)
+    protocol = shelf_store.get_protocol(conn, run_id)
+    tested = protocol.propositions if protocol else {}
     found: dict[str, dict[str, Study]] = {}
     for c in repo.list_claims(conn, run_id, include_rejected=False):
         link, passage = verdicts.get(c.id), repo.get_passage(conn, c.passage_id)
@@ -231,6 +233,8 @@ def studies_by_slot(conn: sqlite3.Connection, run_id: str) -> dict[str, list[Stu
             continue
         if sp.paper.retraction in (Retraction.RETRACTED, Retraction.CONCERN):
             continue
+        if c.stance is None and tested.get(c.slot_id):
+            continue  # it says nothing about the statement, for example "this was not measured"
         key = origin_of.get(passage.source_id, passage.source_id)
         study = found.setdefault(c.slot_id, {}).setdefault(key, Study())
         if sp.paper.id not in {p.id for p in study.papers}:
@@ -360,11 +364,13 @@ def _shared_authors(studies: list[Study]) -> int:
 
 
 def disputed(ways: dict[str, int]) -> bool:
-    """A real disagreement: at least a quarter of the studies that tested it point another way,
-    or both ways."""
+    """A real disagreement: at least a quarter of the studies that tested it point another
+    way. A mixed result agrees by half."""
     sides = [ways["studies_for"], ways["studies_against"], ways["studies_no_effect"]]
-    total = sum(sides) + ways.get("studies_mixed", 0)
-    return total >= 2 and total - max(sides) >= max(1, 0.25 * total)
+    mixed = ways.get("studies_mixed", 0)
+    total = sum(sides) + mixed
+    apart = total - max(sides) - 0.5 * mixed
+    return total >= 2 and apart >= max(1, 0.25 * total)
 
 
 def directions(ways: dict[str, int]) -> str:

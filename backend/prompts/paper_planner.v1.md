@@ -25,6 +25,8 @@ Write:
    which conditions it holds, how it works, harms or costs or failures, and how good the evidence is. At
    least one slot must look for evidence AGAINST the expected answer (null results, failed replications,
    harms, better alternatives).
+   That slot has an outcome of its own (a harm, a cost, an effect that fades). Never make it the denial of
+   another slot's statement: studies that find no effect are already collected under that slot.
    Each slot has:
    - `name`: short and unique. `description`: what a good study would report.
    - `critical`: true when the question cannot be answered without it. At least 3 slots are critical.

@@ -99,11 +99,13 @@ export const STRENGTH_TEXT: Record<EvidenceStrength["strength"], { label: string
   none: { label: "No evidence", tone: "bad" },
 };
 
-/** Same rule as `disputed` in backend/scholar/judge.py: a quarter of the studies point another way. */
+/** Same rule as `disputed` in backend/scholar/judge.py: a quarter of the studies point another way,
+ * a mixed result counting half. */
 export function isDisputed(s: EvidenceStrength): boolean {
   const sides = [s.studies_for ?? 0, s.studies_against ?? 0, s.studies_no_effect ?? 0];
   const total = sides.reduce((a, b) => a + b, 0) + (s.studies_mixed ?? 0);
-  return total >= 2 && total - Math.max(...sides) >= Math.max(1, 0.25 * total);
+  const apart = total - Math.max(...sides) - 0.5 * (s.studies_mixed ?? 0);
+  return total >= 2 && apart >= Math.max(1, 0.25 * total);
 }
 
 export const SIDES: ReadonlyArray<{ stance: NonNullable<Claim["stance"]>; label: string }> = [

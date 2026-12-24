@@ -28,6 +28,7 @@ from contracts.models import FailureType
 MIN_GAP_SECONDS = {"openalex": 0.12, "crossref": 0.25, "europepmc": 0.15, "arxiv": 3.0,
                    "openalex_meaning": 1.1}  # fmt: skip
 MEANING_REFUSALS = 2
+MEANING_SECONDS = 12.0
 _PARTICLES = {"van", "von", "de", "der", "den", "del", "della", "di", "da", "dos", "du", "la", "le",
               "bin", "ibn", "al", "el", "ter", "ten"}  # fmt: skip
 _SUFFIXES = {"jr", "jr.", "sr", "sr.", "ii", "iii", "iv"}
@@ -437,7 +438,12 @@ class ScholarHttp:
                 await self._sleep(wait)
             client = self._client or httpx.AsyncClient(timeout=self._timeout)
             try:
-                resp = await client.get(url, params=params, follow_redirects=True)
+                resp = await client.get(
+                    url,
+                    params=params,
+                    follow_redirects=True,
+                    timeout=MEANING_SECONDS if provider == "openalex_meaning" else self._timeout,
+                )
                 if resp.status_code == 404:
                     return None
                 resp.raise_for_status()
