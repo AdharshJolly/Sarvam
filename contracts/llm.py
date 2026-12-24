@@ -208,6 +208,7 @@ class AskPointDraft(Contract):
     text: str
     passage_id: str
     quote: str
+    own_result: bool = True  # false when the passage reports what earlier research found
 
 
 class AskDraft(Contract):

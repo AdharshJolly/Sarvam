@@ -1150,6 +1150,11 @@
           ],
           "default": null,
           "title": "Section"
+        },
+        "secondhand": {
+          "default": false,
+          "title": "Secondhand",
+          "type": "boolean"
         }
       },
       "required": [

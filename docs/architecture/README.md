@@ -63,7 +63,8 @@ published rate limit of each service.
 `backend/ask.py` works on the stored text of one run and never searches or fetches.
 
 - `GET /api/runs/{id}/search`: word search (BM25, exact phrases in quotes) over statements, passages and unread papers. No model call.
-- `POST /api/runs/{id}/questions`: up to 28 passages go to the `answerer`. Code then drops every point without a stored word-for-word quote, or with a number its passage lacks; the `verifier` judges the rest, unseen by the answerer. No point left means "not covered". If the first look finds nothing, it is repeated once with other words for the same thing.
+- `POST /api/runs/{id}/questions`: the 28 best matching passages, and the abstracts of the best matching papers, go to the `answerer`. Code then drops every point without a stored word-for-word quote, or with a number its passage lacks; the `verifier` judges the rest, unseen by the answerer. No point left means "not covered". If the first look finds nothing, it is repeated once with other words for the same thing.
+- A point that repeats earlier research is marked, and an answer made only of those is at most "partly covered".
 - Reference-list text and retracted papers are never sent.
 - The answer and its cost are a `question.answered` event: outside the run's own usage, counted towards the quota of the person who asked, and kept out of the public event stream.
 

@@ -49,9 +49,11 @@ from contracts.models import (
     Verdict,
 )
 
-PASSAGES = 28  # sent with a question, about 6,000 tokens
+PASSAGES = 28  # best matching passages sent with a question, about 6,000 tokens
+ABSTRACTS = 32  # and passages of abstracts, about as much again
 PER_SOURCE = 6  # so that one long paper cannot fill the list
 UNREAD = 3
+ONLY_REPEATED = "None of the papers read measured this; they only mention earlier research on it."
 ANONYMOUS_QUESTIONS = 20  # for a run nobody owns: no account, so no quota, pays for them
 WHOLE = "ALL"  # the judge's name for all quoted passages together, for the short answer
 ASK_BUDGET = Budget(
@@ -81,6 +83,9 @@ _ENDINGS = ("ations", "ation", "ingly", "ments", "ment", "ings", "ing", "ies", "
 
 def stem(word: str) -> str:
     """The start a word shares with its other forms (sleeping, sleeps); 4 letters or more."""
+    # One spelling for randomised and randomized, analyse and analyze, behaviour and behavior.
+    word = re.sub(r"is(?=e|i|ation)", "iz", word).replace("lys", "lyz")
+    word = word.replace("our", "or") if len(word) > 5 else word
     for end in _ENDINGS:
         if word.endswith(end) and len(word) - len(end) >= 4:
             return word[: -len(end)]
@@ -202,7 +207,19 @@ def choose_passages(query: str, lib: Library) -> list[Passage]:
         source = lib.passages[pid].source_id
         per[source] += 1
         (first if per[source] <= PER_SOURCE else rest).append(lib.passages[pid])
-    return (first + rest)[:PASSAGES]
+    chosen = (first + rest)[:PASSAGES]
+    # A paper's discussion praises its result; the figure is in its abstract, which can share few
+    # words with the question. So the best matching papers bring their abstracts along.
+    have = {p.id for p in chosen}
+    sources = dict.fromkeys(lib.passages[pid].source_id for pid in order)
+    abstracts = [
+        p
+        for source in sources
+        for p in lib.passages.values()
+        if p.source_id == source and p.section == "abstract" and p.id not in have
+        if is_prose(p.text)
+    ]
+    return chosen + abstracts[:ABSTRACTS]
 
 
 def unread_papers(query: str, lib: Library) -> list[UnreadPaper]:
@@ -295,7 +312,9 @@ def search(conn: sqlite3.Connection, run: Run, query: str, limit: int = 30) -> S
     for kind, share in (("statement", 0.35), ("passage", 0.5), ("paper", 0.15)):
         kept += [h for h in hits if h.kind == kind][: max(1, math.ceil(limit * share))]
     quoted = re.findall(r'"([^"]+)"', query)
-    marks = [w for w in (*(" ".join(q.lower().split()) for q in quoted), *terms(query)) if w]
+    # The page marks words by their beginning, so both spellings are listed.
+    words = [v for t in terms(query) for v in (t, t.replace("iz", "is"), t.replace("or", "our"))]
+    marks = [w for w in (*(" ".join(q.lower().split()) for q in quoted), *words) if w]
     return SearchResults(
         query=query, terms=list(dict.fromkeys(marks)), total=len(hits), hits=kept[:limit]
     )
@@ -386,9 +405,10 @@ def quoted_points(draft: AskDraft, sent: list[Passage], lib: Library, fuzzy: flo
                 title=lib.title(passage.source_id),
                 url=lib.url(passage.source_id),
                 section=passage.section,
+                secondhand=not d.own_result or passage.section == "introduction",
             )
         )
-    return out
+    return sorted(out, key=lambda p: p.secondhand)  # own results first, else as given
 
 
 async def _judged(
@@ -469,6 +489,9 @@ async def answer(
         elif points and gateway:
             short, points = await _judged(gateway, question, short, points, lib)
         covered = draft.covered if points else "no"
+        missing = " ".join(draft.missing.split())
+        if points and all(p.secondhand for p in points):
+            covered, missing = "partly", missing or ONLY_REPEATED
         if covered == "yes" and not short and len(points) < offered:
             covered = "partly"  # part of what made it a full answer did not hold
         result = ResearchAnswer(
@@ -479,7 +502,7 @@ async def answer(
             covered=covered,
             short=short if points else "",
             points=points,
-            missing=" ".join(draft.missing.split()) if covered != "yes" else "",
+            missing=missing if covered != "yes" else "",
             removed=offered - len(points),
             unread=unread_papers(words, lib) if covered != "yes" else [],
             passages_searched=len(lib.passage_docs(usable_only=True)),

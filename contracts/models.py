@@ -730,6 +730,7 @@ class AnswerPoint(Contract):
     title: str = ""
     url: str
     section: str | None = None
+    secondhand: bool = False  # the paper repeats earlier research here; not its own result
 
 
 class UnreadPaper(Contract):

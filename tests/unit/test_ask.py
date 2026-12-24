@@ -401,3 +401,24 @@ def test_reference_lists_are_not_prose():
 )
 def test_word_forms_meet(a, b):
     assert ask.stem(a)[:5] == ask.stem(b)[:5]
+
+
+def test_british_and_american_spellings_meet():
+    pairs = (("randomised", "randomized"), ("behaviour", "behavior"), ("analysed", "analyzed"))
+    for a, b in pairs:
+        assert ask.stem(a) == ask.stem(b)
+    assert ask.stem("sleeping") == "sleep" and ask.stem("this") == "this"
+
+
+def test_repeated_research_is_marked_and_never_a_full_answer(client, run):
+    def repeats(messages):
+        out = json.loads(honest(messages))
+        out["points"][0]["own_result"] = False
+        return json.dumps(out)
+
+    model.use(repeats)
+    a = got(client, run)
+    assert a["covered"] == "partly" and a["points"][0]["secondhand"]
+    assert a["missing"] == ask.ONLY_REPEATED
+    model.use(honest)
+    assert not got(client, run)["points"][0]["secondhand"]

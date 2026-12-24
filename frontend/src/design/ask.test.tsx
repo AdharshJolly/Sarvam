@@ -19,12 +19,12 @@ describe("asking finished research", () => {
         answer={{
           ...base,
           short: "About a year.",
-          points: [{ text: "It lasted a year.", quote: "lasted for one year", passage_id: "P1", source_id: "S1", label: "Lo et al. 2018", url: "https://a.example/x" }],
+          points: [{ text: "It lasted a year.", quote: "lasted for one year", passage_id: "P1", source_id: "S1", label: "Lo et al. 2018", url: "https://a.example/x", secondhand: true }],
         }}
         onResearch={() => {}}
       />,
     );
-    for (const s of ["About a year.", "lasted for one year", "Lo et al. 2018", "https://a.example/x", "Answered from this research"]) expect(html).toContain(s);
+    for (const s of ["About a year.", "lasted for one year", "Lo et al. 2018", "https://a.example/x", "Answered from this research", "repeating earlier research"]) expect(html).toContain(s);
     expect(html).not.toContain("Research this question");
   });
 

@@ -109,6 +109,7 @@ export type Label = string
 export type Title = string
 export type Url = string
 export type Section = (string | null)
+export type Secondhand = boolean
 export type Token = string
 export type Id4 = string
 export type Email1 = string
@@ -162,7 +163,7 @@ export type Quote2 = string
 export type PassageId3 = string
 export type QuoteVerified = boolean
 export type ClaimStatus = ("pending" | "supported" | "partial" | "contested" | "rejected")
-export type Secondhand = boolean
+export type Secondhand1 = boolean
 /**
  * What a study's own result says about the statement a slot tests.
  * 
@@ -955,6 +956,7 @@ label: Label
 title?: Title
 url: Url
 section?: Section
+secondhand?: Secondhand
 }
 /**
  * This interface was referenced by `SarvamContracts`'s JSON-Schema
@@ -1069,7 +1071,7 @@ quote: Quote2
 passage_id: PassageId3
 quote_verified?: QuoteVerified
 status?: ClaimStatus
-secondhand?: Secondhand
+secondhand?: Secondhand1
 stance?: (Stance | null)
 }
 /**

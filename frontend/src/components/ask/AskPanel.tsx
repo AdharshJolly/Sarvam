@@ -56,6 +56,9 @@ export function AnswerCard({ answer, onResearch }: { answer: ResearchAnswer; onR
               <p className="text-sm text-text-muted">
                 <SourceLink url={p.url} label={p.label} title={p.title} />
               </p>
+              {p.secondhand ? (
+                <p className="text-sm font-semibold text-warn-fg">This paper is repeating earlier research here, not its own result.</p>
+              ) : null}
             </li>
           ))}
         </ul>
